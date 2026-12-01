@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Capacitor 9 apps build release with R8 (minifyEnabled true). The IVS player SDK references OkHttp/Okio as an
+# optional network stack that it does not ship. Keep R8 from failing on the missing optional classes.
+-dontwarn okhttp3.**
+-dontwarn okio.**
