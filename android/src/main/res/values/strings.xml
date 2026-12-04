@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="capacitor_ivs_player_expand">Expand player</string>
+    <string name="capacitor_ivs_player_close">Close player</string>
+    <string name="capacitor_ivs_player_play">Play</string>
+    <string name="capacitor_ivs_player_pause">Pause</string>
+</resources>
