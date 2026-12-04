@@ -199,6 +199,10 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                         FrameLayout mainPiPFrameLayout = getBridge().getActivity().findViewById(mainPiPFrameLayoutId);
                         mainPiPFrameLayout.addView(playerView);
                     }
+                    // Keep the in-app PiP play/pause control (icon + TalkBack label) in sync.
+                    if (playPauseButton != null) {
+                        setPlayPauseButtonState(isPlaybackActive(state));
+                    }
                     notifyListeners("onState", ret);
                 }
 
@@ -515,6 +519,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
         FrameLayout.LayoutParams playPauseButtonParams = (FrameLayout.LayoutParams) playPauseButton.getLayoutParams();
         playPauseButtonParams.gravity = Gravity.CENTER;
+        syncPlayPauseButtonWithPlayer();
 
         // Set the button click listeners
         expandButton.setOnClickListener(
@@ -543,7 +548,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
             new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (playerView.getPlayer().getState() == Player.State.PLAYING) {
+                    if (isPlaybackActive(playerView.getPlayer().getState())) {
                         setPlayPauseButtonState(false);
                         playerView.getPlayer().pause();
                     } else {
@@ -578,6 +583,16 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
         button.setClickable(true);
         button.setFocusable(true);
         return button;
+    }
+
+    // BUFFERING counts as active: the player is trying to play, so the control offers "Pause".
+    private static boolean isPlaybackActive(Player.State state) {
+        return state == Player.State.PLAYING || state == Player.State.BUFFERING;
+    }
+
+    private void syncPlayPauseButtonWithPlayer() {
+        Player player = playerView != null ? playerView.getPlayer() : null;
+        setPlayPauseButtonState(player != null && isPlaybackActive(player.getState()));
     }
 
     private void setPlayPauseButtonState(boolean playing) {
@@ -785,6 +800,9 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
         }
         if (currentStateDisplayButton == displayPipButton) {
             return;
+        }
+        if (displayPipButton) {
+            syncPlayPauseButtonWithPlayer();
         }
         int visibility = displayPipButton ? View.VISIBLE : View.GONE;
         fadeAnimation(shadowView, visibility, CONTROLS_SHADOW_ALPHA);
