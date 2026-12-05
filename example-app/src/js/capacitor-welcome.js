@@ -87,6 +87,7 @@ window.customElements.define(
       .player-slot {
         /* 16:9 that never takes more than half of a short (landscape) screen. */
         width: min(100%, calc(50vh * 16 / 9));
+        width: min(100%, calc(50dvh * 16 / 9));
         aspect-ratio: 16 / 9;
         margin: 0 auto;
         border-radius: 12px;
@@ -144,9 +145,13 @@ window.customElements.define(
       /* Wide screens (unfolded foldables, tablets, landscape): player on the left, controls on the right. */
       @media (min-width: 600px) and (min-aspect-ratio: 1 / 1) {
         .layout { flex-direction: row; }
-        .stage { flex: 3 1 0; min-width: 0; padding-right: 8px; }
-        /* Stay 16:9 and within the height left under the header on short landscape screens. */
-        .player-slot { width: min(100%, calc((100vh - 96px) * 16 / 9)); }
+        /* The stage fills the height left under the header; size the slot from it. */
+        .stage { flex: 3 1 0; min-width: 0; padding-right: 8px; container-type: size; }
+        /* Stay 16:9 and never taller than the stage (fallback first for engines without container units). */
+        .player-slot {
+          width: min(100%, calc((100vh - 96px) * 16 / 9));
+          width: min(100%, calc(100cqh * 16 / 9));
+        }
         .panel { flex: 2 1 0; min-width: 260px; padding-top: 12px; padding-left: 8px; }
       }
     </style>
