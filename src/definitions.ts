@@ -10,6 +10,18 @@ export interface PluginListenerHandle {
 export type CapacitorIvsPlayerState = 'IDLE' | 'BUFFERING' | 'READY' | 'PLAYING' | 'ENDED' | 'UNKNOWN';
 export type CapacitorIvsPlayerBackgroundState = 'PAUSED' | 'PLAYING';
 export interface CapacitorIvsPlayerPlugin {
+  /**
+   * Frame values are CSS pixels (iOS points, Android dp) relative to the web view.
+   * Omitted values follow the container the player is drawn in:
+   * `x` defaults to 0, `y` to the top safe-area inset on iOS (0 on Android),
+   * `width` to the container width, and `height` to 16:9 of the container width
+   * (also when an explicit `width` is passed).
+   * While any value is omitted, the player is laid out again automatically when the
+   * container changes size (rotation, split screen, or a foldable folding or unfolding).
+   * A fully explicit frame is kept as is: call `setFrame` again when your layout changes.
+   *
+   * @since 1.0.0
+   */
   create(options: {
     url: string;
     pip?: boolean;
@@ -38,7 +50,16 @@ export interface CapacitorIvsPlayerPlugin {
   setPip(options?: { pip?: boolean }): Promise<void>;
   getPip(): Promise<{ pip: boolean }>;
   /**
-   * Set the frame of the player view, all number have to be positive and integers
+   * Set the frame of the player view, all number have to be positive and integers.
+   * Frame values are CSS pixels (iOS points, Android dp) relative to the web view.
+   * Omitted values follow the container the player is drawn in:
+   * `x` defaults to 0, `y` to the top safe-area inset on iOS (0 on Android),
+   * `width` to the container width, and `height` to 16:9 of the container width
+   * (also when an explicit `width` is passed).
+   * While any value is omitted, the player is laid out again automatically when the
+   * container changes size (rotation, split screen, or a foldable folding or unfolding).
+   * A fully explicit frame is kept as is: call `setFrame` again when your layout changes.
+   *
    * @param options {x: number, y: number, width: number, height: number}
    * @returns
    * @since 1.0.0

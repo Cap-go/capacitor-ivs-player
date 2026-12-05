@@ -144,9 +144,20 @@ npx cap sync
 create(options: { url: string; pip?: boolean; title?: string; subtitle?: string; cover?: string; autoPlay?: boolean; toBack?: boolean; x?: number; y?: number; width?: number; height?: number; }) => Promise<void>
 ```
 
+Frame values are CSS pixels (iOS points, Android dp) relative to the web view.
+Omitted values follow the container the player is drawn in:
+`x` defaults to 0, `y` to the top safe-area inset on iOS (0 on Android),
+`width` to the container width, and `height` to 16:9 of the container width
+(also when an explicit `width` is passed).
+While any value is omitted, the player is laid out again automatically when the
+container changes size (rotation, split screen, or a foldable folding or unfolding).
+A fully explicit frame is kept as is: call `setFrame` again when your layout changes.
+
 | Param         | Type                                                                                                                                                                                           |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`options`** | <code>{ url: string; pip?: boolean; title?: string; subtitle?: string; cover?: string; autoPlay?: boolean; toBack?: boolean; x?: number; y?: number; width?: number; height?: number; }</code> |
+
+**Since:** 1.0.0
 
 --------------------
 
@@ -298,7 +309,15 @@ getPip() => Promise<{ pip: boolean; }>
 setFrame(options?: { x?: number | undefined; y?: number | undefined; width?: number | undefined; height?: number | undefined; } | undefined) => Promise<void>
 ```
 
-Set the frame of the player view, all number have to be positive and integers
+Set the frame of the player view, all number have to be positive and integers.
+Frame values are CSS pixels (iOS points, Android dp) relative to the web view.
+Omitted values follow the container the player is drawn in:
+`x` defaults to 0, `y` to the top safe-area inset on iOS (0 on Android),
+`width` to the container width, and `height` to 16:9 of the container width
+(also when an explicit `width` is passed).
+While any value is omitted, the player is laid out again automatically when the
+container changes size (rotation, split screen, or a foldable folding or unfolding).
+A fully explicit frame is kept as is: call `setFrame` again when your layout changes.
 
 | Param         | Type                                                                      | Description                                         |
 | ------------- | ------------------------------------------------------------------------- | --------------------------------------------------- |

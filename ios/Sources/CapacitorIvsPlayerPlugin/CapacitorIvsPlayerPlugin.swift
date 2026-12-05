@@ -74,6 +74,14 @@ class TouchThroughView: IVSPlayerView {
         let view = super.hitTest(point, with: event)
         return view == self ? nil : view
     }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        // Keep the AirPlay AVPlayerLayer (added by createAvPlayer) in step with the view when it resizes.
+        for case let playerLayer as AVPlayerLayer in layer.sublayers ?? [] {
+            playerLayer.frame = bounds
+        }
+    }
 }
 
 /**
@@ -121,6 +129,8 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
     private var originalFrame: CGRect?
     private var originalParent: UIView?
     private var airplayButton = AVRoutePickerView()
+    var frameSpec = PlayerFrameSpec()
+    var containerObserver: ContainerBoundsObserverView?
     var didRestorePiP: Bool = false
     var isClosed: Bool = true
     var toBack: Bool = false
@@ -162,8 +172,8 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         self.avPlayer = AVPlayer(url: url)
         // Create AVPlayerLayer from AVPlayer
         let playerLayer = AVPlayerLayer(player: avPlayer)
-        // Set frame and other properties if you wish here for your playerLayer
-        playerLayer.frame = self.playerView.frame
+        // Sublayer frames are in the player view's own coordinates; layoutSubviews keeps it in sync.
+        playerLayer.frame = self.playerView.bounds
 
         // Also remove any attached player first, if exist
         self.playerView.player = nil
@@ -479,21 +489,20 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
             return false
         }
 
-        let screenSize: CGRect = UIScreen.main.bounds
-        let topPadding = viewController.view.safeAreaInsets.top
+        guard let container = viewController.view else {
+            return false
+        }
 
-        let xFrame = Int(round(call.getFloat("x", Float(0))))
-        let yFrame = Int(round(call.getFloat("y", Float(topPadding))))
-        let width = Int(round(call.getFloat("width", Float(screenSize.width))))
-        let height = Int(round(call.getFloat("height", Float(screenSize.width * (9.0 / 16.0)))))
-        self.playerView.playerLayer.zPosition = -1
-        self.playerView.frame = CGRect(
-            x: xFrame,
-            y: yFrame,
-            width: width,
-            height: height
+        // Missing values follow the container (not UIScreen.main.bounds, which is the wrong screen on
+        // foldables such as the iPhone Duo and never changes on rotation or fold).
+        self.frameSpec = PlayerFrameSpec(
+            originX: call.getFloat("x").map { CGFloat($0) },
+            originY: call.getFloat("y").map { CGFloat($0) },
+            width: call.getFloat("width").map { CGFloat($0) },
+            height: call.getFloat("height").map { CGFloat($0) }
         )
-        print("CapacitorIVSPlayer _setFrame x:\(xFrame) y:\(yFrame) width:\(width) height:\(height) done")
+        self.observeContainerLayout(container)
+        self.applyPlayerFrame(in: container)
         return true
     }
 
@@ -506,7 +515,6 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
                 call.reject("Unable to internalSetFrame")
             }
         }
-        call.resolve()
     }
 
     @objc func internalSetPlayerPosition(toBack: Bool) -> Bool {
@@ -742,6 +750,9 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
             } else {
                 self.player.pause()
                 self.player.load(nil)
+                // Like Android, take the view off screen so its last frame does not linger; the player
+                // delegate adds it back when a new stream starts playing.
+                self.playerView.removeFromSuperview()
             }
         }
         call.resolve()
