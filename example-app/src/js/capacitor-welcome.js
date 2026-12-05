@@ -145,7 +145,8 @@ window.customElements.define(
       @media (min-width: 600px) and (min-aspect-ratio: 1 / 1) {
         .layout { flex-direction: row; }
         .stage { flex: 3 1 0; min-width: 0; padding-right: 8px; }
-        .player-slot { width: 100%; }
+        /* Stay 16:9 and within the height left under the header on short landscape screens. */
+        .player-slot { width: min(100%, calc((100vh - 96px) * 16 / 9)); }
         .panel { flex: 2 1 0; min-width: 260px; padding-top: 12px; padding-left: 8px; }
       }
     </style>
@@ -213,6 +214,8 @@ window.customElements.define(
         await CapacitorIvsPlayer.create({ url: STREAM_URL, autoPlay, toBack: true, ...slotFrame() });
         playerCreated = true;
         slot.classList.add('live');
+        // The slot may have moved (fold, rotation) while create() was pending.
+        syncFrame();
         log(autoPlay ? 'Stream created and playing' : 'Stream created');
       };
 

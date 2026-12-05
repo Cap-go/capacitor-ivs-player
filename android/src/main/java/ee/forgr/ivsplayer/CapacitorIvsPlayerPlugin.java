@@ -515,14 +515,6 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void create(PluginCall call) {
-        // Calculate the corresponding height for a 16:9 ratio
-        getDisplaySize();
-        rememberRequestedFrame(call);
-        int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, size.x);
-        var x = frame[0];
-        var y = frame[1];
-        var width = frame[2];
-        var height = frame[3];
         Log.i("CapacitorIvsPlayer", "create");
         String url = call.getString("url", "");
         if (url == null) {
@@ -539,8 +531,13 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
             new Runnable() {
                 @Override
                 public void run() {
+                    // Resolve the frame on the UI thread, in the same queue as setFrame and the
+                    // container resize listener, so requests never interleave.
+                    getDisplaySize();
+                    rememberRequestedFrame(call);
+                    int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, size.x);
                     cyclePlayer(prevUrl, url);
-                    _setFrame(x, y, width, height);
+                    _setFrame(frame[0], frame[1], frame[2], frame[3]);
                     playerView.setClipToOutline(false);
                     _setPlayerPosition(toBack);
                     setPip(call);
