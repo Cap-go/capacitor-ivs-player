@@ -3,7 +3,8 @@ html {
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   touch-action: manipulation;
-  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  /* Safe areas are applied inside <capacitor-welcome>, so the page itself never scrolls sideways. */
+  overflow-x: hidden;
 }
 
 body {
@@ -15,4 +16,7 @@ html,
 body {
   padding: 0;
   margin: 0;
+  height: 100%;
+  /* Transparent so the native player drawn behind the web view (toBack) shows through. */
+  background: transparent;
 }
