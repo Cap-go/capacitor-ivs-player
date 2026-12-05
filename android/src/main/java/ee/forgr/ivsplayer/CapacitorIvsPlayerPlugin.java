@@ -1,14 +1,16 @@
 package ee.forgr.ivsplayer;
 
-import android.animation.AnimatorSet;
 import android.animation.ValueAnimator;
 import android.app.PictureInPictureParams;
+import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Point;
+import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.Rational;
@@ -20,9 +22,8 @@ import android.view.ScaleGestureDetector;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
-import android.view.animation.AlphaAnimation;
-import android.view.animation.Animation;
-import android.view.animation.AnimationUtils;
+import android.view.accessibility.AccessibilityManager;
+import android.view.animation.PathInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import androidx.annotation.NonNull;
@@ -61,7 +62,22 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     private final int mainPiPFrameLayoutId = 257;
     private PlayerView playerView;
-    private int marginButton = 40;
+    // Material minimum touch target, and the inset between the target and the player edge.
+    private static final float BUTTON_TARGET_DP = 48f;
+    private static final float BUTTON_INSET_DP = 4f;
+    private static final long CONTROLS_AUTO_HIDE_MS = 3000;
+    // Overlay controls: quick ease-out entrance, faster exit.
+    private static final long CONTROLS_FADE_IN_MS = 180;
+    private static final long CONTROLS_FADE_OUT_MS = 120;
+    private static final float CONTROLS_SHADOW_ALPHA = 0.5f;
+    private static final long RESIZE_DURATION_MS = 300;
+    // Strong ease-out, cubic-bezier(0.23, 1, 0.32, 1).
+    private static final PathInterpolator EASE_OUT = new PathInterpolator(0.23f, 1f, 0.32f, 1f);
+    // Material standard (FastOutSlowIn) for on-screen size changes.
+    private static final PathInterpolator FAST_OUT_SLOW_IN = new PathInterpolator(0.4f, 0f, 0.2f, 1f);
+    private final Handler controlsHandler = new Handler(Looper.getMainLooper());
+    private final Runnable hideControlsRunnable = () -> setDisplayPipButton(false);
+    private ValueAnimator resizeAnimator;
     private MediaRouteButton mediaRouteButton;
     private Boolean currentStateDisplayButton = true;
 
@@ -79,9 +95,6 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     View shadowView;
     CastContext castContext;
     CastSession castSession;
-
-    private Animation expandAnimation;
-    private Animation collapseAnimation;
 
     private GestureDetector gestureDetector;
     private ScaleGestureDetector scaleGestureDetector;
@@ -185,6 +198,10 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                     if (state == Player.State.PLAYING && playerView.getParent() == null) {
                         FrameLayout mainPiPFrameLayout = getBridge().getActivity().findViewById(mainPiPFrameLayoutId);
                         mainPiPFrameLayout.addView(playerView);
+                    }
+                    // Keep the in-app PiP play/pause control (icon + TalkBack label) in sync.
+                    if (playPauseButton != null) {
+                        setPlayPauseButtonState(isPlaybackActive(state));
                     }
                     notifyListeners("onState", ret);
                 }
@@ -481,47 +498,28 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     }
 
     private void prepareButtonInternalPip() {
-        expandAnimation = AnimationUtils.loadAnimation(getContext(), R.anim.expand_animation);
-        collapseAnimation = AnimationUtils.loadAnimation(getContext(), R.anim.collapse_animation);
-
-        // Create the expand button
-        expandButton = new ImageView(getContext());
         shadowView = new View(getContext());
         shadowView.setBackgroundColor(Color.BLACK);
-        shadowView.setAlpha(0.5f);
-        expandButton.setImageResource(R.drawable.baseline_zoom_out_map_24);
-        // Create the close button
-        closeButton = new ImageView(getContext());
-        closeButton.setImageResource(R.drawable.baseline_close_24);
+        shadowView.setAlpha(CONTROLS_SHADOW_ALPHA);
 
-        // Create the play pause button
-        playPauseButton = new ImageView(getContext());
-        playPauseButton.setImageResource(R.drawable.baseline_pause_24);
+        expandButton = createPipControlButton(R.drawable.baseline_zoom_out_map_24, R.string.capacitor_ivs_player_expand);
+        closeButton = createPipControlButton(R.drawable.baseline_close_24, R.string.capacitor_ivs_player_close);
+        playPauseButton = createPipControlButton(R.drawable.baseline_pause_24, R.string.capacitor_ivs_player_pause);
 
-        FrameLayout.LayoutParams expandButtonParams = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        );
+        int inset = (int) convertDpToPixel(BUTTON_INSET_DP);
+        FrameLayout.LayoutParams expandButtonParams = (FrameLayout.LayoutParams) expandButton.getLayoutParams();
         expandButtonParams.gravity = Gravity.START | Gravity.TOP;
-        expandButtonParams.topMargin = marginButton;
-        expandButtonParams.leftMargin = marginButton;
-        expandButton.setLayoutParams(expandButtonParams);
+        expandButtonParams.topMargin = inset;
+        expandButtonParams.leftMargin = inset;
 
-        FrameLayout.LayoutParams closeButtonParams = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        );
+        FrameLayout.LayoutParams closeButtonParams = (FrameLayout.LayoutParams) closeButton.getLayoutParams();
         closeButtonParams.gravity = Gravity.END | Gravity.TOP;
-        closeButtonParams.topMargin = marginButton;
-        closeButtonParams.rightMargin = marginButton;
-        closeButton.setLayoutParams(closeButtonParams);
+        closeButtonParams.topMargin = inset;
+        closeButtonParams.rightMargin = inset;
 
-        FrameLayout.LayoutParams playPauseButtonParams = new FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT,
-            FrameLayout.LayoutParams.WRAP_CONTENT
-        );
+        FrameLayout.LayoutParams playPauseButtonParams = (FrameLayout.LayoutParams) playPauseButton.getLayoutParams();
         playPauseButtonParams.gravity = Gravity.CENTER;
-        playPauseButton.setLayoutParams(playPauseButtonParams);
+        syncPlayPauseButtonWithPlayer();
 
         // Set the button click listeners
         expandButton.setOnClickListener(
@@ -550,13 +548,15 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
             new View.OnClickListener() {
                 @Override
                 public void onClick(View v) {
-                    if (playerView.getPlayer().getState() == Player.State.PLAYING) {
-                        playPauseButton.setImageResource(R.drawable.baseline_play_arrow_24);
+                    if (isPlaybackActive(playerView.getPlayer().getState())) {
+                        setPlayPauseButtonState(false);
                         playerView.getPlayer().pause();
                     } else {
-                        playPauseButton.setImageResource(R.drawable.baseline_pause_24);
+                        setPlayPauseButtonState(true);
                         playerView.getPlayer().play();
                     }
+                    // Keep the controls up while the user is interacting with them.
+                    setAutoHideDisplayButton();
                 }
             }
         );
@@ -566,6 +566,40 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
         playerView.addView(closeButton);
         playerView.addView(playPauseButton);
         setDisplayPipButton(false);
+    }
+
+    private ImageView createPipControlButton(int iconRes, int labelRes) {
+        ImageView button = new ImageView(getContext());
+        button.setImageResource(iconRes);
+        button.setContentDescription(getContext().getString(labelRes));
+        // Center the 24dp icon inside a 48dp touch target.
+        button.setScaleType(ImageView.ScaleType.CENTER);
+        int target = (int) convertDpToPixel(BUTTON_TARGET_DP);
+        button.setLayoutParams(new FrameLayout.LayoutParams(target, target));
+        // Borderless white ripple: visible on top of the dark video scrim.
+        RippleDrawable ripple = new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), null, null);
+        ripple.setRadius(target / 2);
+        button.setBackground(ripple);
+        button.setClickable(true);
+        button.setFocusable(true);
+        return button;
+    }
+
+    // BUFFERING counts as active: the player is trying to play, so the control offers "Pause".
+    private static boolean isPlaybackActive(Player.State state) {
+        return state == Player.State.PLAYING || state == Player.State.BUFFERING;
+    }
+
+    private void syncPlayPauseButtonWithPlayer() {
+        Player player = playerView != null ? playerView.getPlayer() : null;
+        setPlayPauseButtonState(player != null && isPlaybackActive(player.getState()));
+    }
+
+    private void setPlayPauseButtonState(boolean playing) {
+        playPauseButton.setImageResource(playing ? R.drawable.baseline_pause_24 : R.drawable.baseline_play_arrow_24);
+        playPauseButton.setContentDescription(
+            getContext().getString(playing ? R.string.capacitor_ivs_player_pause : R.string.capacitor_ivs_player_play)
+        );
     }
 
     @Override
@@ -671,14 +705,14 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void start(PluginCall call) {
-        playPauseButton.setImageResource(R.drawable.baseline_pause_24);
+        setPlayPauseButtonState(true);
         playerView.getPlayer().play();
         call.resolve();
     }
 
     @PluginMethod
     public void pause(PluginCall call) {
-        playPauseButton.setImageResource(R.drawable.baseline_play_arrow_24);
+        setPlayPauseButtonState(false);
         playerView.getPlayer().pause();
         call.resolve();
     }
@@ -738,48 +772,67 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     private void setAutoHideDisplayButton() {
         setDisplayPipButton(true);
-        final Handler handler = new Handler();
-        handler.postDelayed(
-            new Runnable() {
-                @Override
-                public void run() {
-                    setDisplayPipButton(false);
-                }
-            },
-            3000
-        );
+        // Restart the countdown on every interaction instead of stacking timers,
+        // otherwise an earlier tap's timer hides the controls too soon.
+        controlsHandler.removeCallbacks(hideControlsRunnable);
+        controlsHandler.postDelayed(hideControlsRunnable, getControlsAutoHideDelay());
+    }
+
+    private long getControlsAutoHideDelay() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            AccessibilityManager accessibilityManager = (AccessibilityManager) getContext().getSystemService(
+                android.content.Context.ACCESSIBILITY_SERVICE
+            );
+            if (accessibilityManager != null) {
+                // Honors the user's "Time to take action" accessibility setting.
+                return accessibilityManager.getRecommendedTimeoutMillis(
+                    (int) CONTROLS_AUTO_HIDE_MS,
+                    AccessibilityManager.FLAG_CONTENT_ICONS | AccessibilityManager.FLAG_CONTENT_CONTROLS
+                );
+            }
+        }
+        return CONTROLS_AUTO_HIDE_MS;
     }
 
     private void setDisplayPipButton(boolean displayPipButton) {
+        if (!displayPipButton) {
+            controlsHandler.removeCallbacks(hideControlsRunnable);
+        }
         if (currentStateDisplayButton == displayPipButton) {
             return;
         }
         if (displayPipButton) {
-            fadeAnimation(shadowView, View.VISIBLE);
-            fadeAnimation(expandButton, View.VISIBLE);
-            fadeAnimation(closeButton, View.VISIBLE);
-            fadeAnimation(playPauseButton, View.VISIBLE);
-            currentStateDisplayButton = true;
-        } else {
-            fadeAnimation(shadowView, View.GONE);
-            fadeAnimation(expandButton, View.GONE);
-            fadeAnimation(closeButton, View.GONE);
-            fadeAnimation(playPauseButton, View.GONE);
-            currentStateDisplayButton = false;
+            syncPlayPauseButtonWithPlayer();
         }
+        int visibility = displayPipButton ? View.VISIBLE : View.GONE;
+        fadeAnimation(shadowView, visibility, CONTROLS_SHADOW_ALPHA);
+        fadeAnimation(expandButton, visibility, 1f);
+        fadeAnimation(closeButton, visibility, 1f);
+        fadeAnimation(playPauseButton, visibility, 1f);
+        currentStateDisplayButton = displayPipButton;
     }
 
-    private void fadeAnimation(View view, int visibility) {
-        AlphaAnimation animation;
+    private void fadeAnimation(View view, int visibility, float visibleAlpha) {
+        // animate() replaces any running fade, so a quick show/hide/show retargets
+        // from the current alpha instead of restarting from 0 or 1.
+        view.animate().cancel();
         if (visibility == View.VISIBLE) {
-            animation = new AlphaAnimation(0f, 1f);
+            if (view.getVisibility() != View.VISIBLE) {
+                view.setAlpha(0f);
+                view.setVisibility(View.VISIBLE);
+            }
+            view.animate().alpha(visibleAlpha).setDuration(CONTROLS_FADE_IN_MS).setInterpolator(EASE_OUT).start();
         } else {
-            animation = new AlphaAnimation(1f, 0f);
+            if (view.getVisibility() != View.VISIBLE) {
+                return;
+            }
+            view.animate()
+                .alpha(0f)
+                .setDuration(CONTROLS_FADE_OUT_MS)
+                .setInterpolator(EASE_OUT)
+                .withEndAction(() -> view.setVisibility(visibility))
+                .start();
         }
-
-        animation.setDuration(500);
-        view.setVisibility(visibility);
-        view.startAnimation(animation);
     }
 
     private void toggleFullScreen() {
@@ -801,77 +854,39 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     }
 
     private void animateResize(int startWidth, int startHeight, int endWidth, int endHeight, int startX, int startY, int endX, int endY) {
-        // ValueAnimator XAnimator = ValueAnimator.ofFloat(startX, endX);
-        // XAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-        // @Override
-        // public void onAnimationUpdate(ValueAnimator animation) {
-        // float animatedValue = (float) animation.getAnimatedValue();
-        // int maxMarginX = size.x - (int) animatedValue;
-        // int newMarginX = Math.max(0, Math.min(playerView.getLeft(), maxMarginX));
-        // FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams)
-        // playerView.getLayoutParams();
-        // layoutParams.leftMargin = newMarginX;
-        // playerView.setLayoutParams(layoutParams);
-        // playerView.requestLayout();
-        // }
-        // });
-
-        // ValueAnimator YAnimator = ValueAnimator.ofFloat(startY, endY);
-        // YAnimator.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
-        // @Override
-        // public void onAnimationUpdate(ValueAnimator animation) {
-        // float animatedValue = (float) animation.getAnimatedValue();
-        // int maxMarginY = size.y - (int) animatedValue;
-        // int newMarginY = Math.max(0, Math.min(playerView.getTop(), maxMarginY));
-        // FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams)
-        // playerView.getLayoutParams();
-        // layoutParams.topMargin = newMarginY;
-        // playerView.setLayoutParams(layoutParams);
-        // playerView.requestLayout();
-        // }
-        // });
-
-        ValueAnimator widthAnimator = ValueAnimator.ofFloat(startWidth, endWidth);
-        widthAnimator.addUpdateListener(
+        // Retarget: a double tap mid-animation starts from the current size instead of
+        // fighting the previous animator.
+        cancelResizeAnimation();
+        // A single animator drives both dimensions so there is one layout pass per frame
+        // (instead of two setLayoutParams + two requestLayout calls). Layout-based resizing
+        // is kept on purpose: scaling the view would stretch the video surface mid-animation.
+        resizeAnimator = ValueAnimator.ofFloat(0f, 1f);
+        resizeAnimator.setDuration(RESIZE_DURATION_MS);
+        resizeAnimator.setInterpolator(FAST_OUT_SLOW_IN);
+        resizeAnimator.addUpdateListener(
             new ValueAnimator.AnimatorUpdateListener() {
                 @Override
                 public void onAnimationUpdate(ValueAnimator animation) {
-                    float animatedValue = (float) animation.getAnimatedValue();
-                    playerView.getLayoutParams().width = (int) animatedValue;
-                    int maxMarginX = size.x - (int) animatedValue;
-                    int newMarginX = Math.max(0, Math.min(playerView.getLeft(), maxMarginX));
+                    float fraction = (float) animation.getAnimatedValue();
+                    int width = Math.round(startWidth + (endWidth - startWidth) * fraction);
+                    int height = Math.round(startHeight + (endHeight - startHeight) * fraction);
                     FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) playerView.getLayoutParams();
-                    layoutParams.leftMargin = newMarginX;
+                    layoutParams.width = width;
+                    layoutParams.height = height;
+                    layoutParams.leftMargin = Math.max(0, Math.min(playerView.getLeft(), size.x - width));
+                    layoutParams.topMargin = Math.max(0, Math.min(playerView.getTop(), size.y - height));
                     playerView.setLayoutParams(layoutParams);
-                    playerView.requestLayout();
                 }
             }
         );
+        resizeAnimator.start();
+    }
 
-        ValueAnimator heightAnimator = ValueAnimator.ofFloat(startHeight, endHeight);
-        heightAnimator.addUpdateListener(
-            new ValueAnimator.AnimatorUpdateListener() {
-                @Override
-                public void onAnimationUpdate(ValueAnimator animation) {
-                    float animatedValue = (float) animation.getAnimatedValue();
-                    playerView.getLayoutParams().height = (int) animatedValue;
-                    int maxMarginY = size.y - (int) animatedValue;
-                    int newMarginY = Math.max(0, Math.min(playerView.getTop(), maxMarginY));
-                    FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) playerView.getLayoutParams();
-                    layoutParams.topMargin = newMarginY;
-                    playerView.setLayoutParams(layoutParams);
-                    playerView.requestLayout();
-                }
-            }
-        );
-
-        AnimatorSet animatorSet = new AnimatorSet();
-        animatorSet.setDuration(300);
-
-        animatorSet.playTogether(widthAnimator, heightAnimator);
-        // animatorSet.playTogether(widthAnimator, heightAnimator, XAnimator,
-        // YAnimator);
-        animatorSet.start();
+    private void cancelResizeAnimation() {
+        if (resizeAnimator != null) {
+            resizeAnimator.cancel();
+            resizeAnimator = null;
+        }
     }
 
     public void makeFloating() {
@@ -966,6 +981,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
             new Runnable() {
                 @Override
                 public void run() {
+                    cancelResizeAnimation();
                     playerViewParams = new FrameLayout.LayoutParams(width, height);
                     playerViewParams.setMargins(x, y, 0, 0);
                     playerView.setLayoutParams(playerViewParams);
@@ -979,6 +995,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
             new Runnable() {
                 @Override
                 public void run() {
+                    cancelResizeAnimation();
                     playerViewParams = new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.MATCH_PARENT,
                         FrameLayout.LayoutParams.MATCH_PARENT
