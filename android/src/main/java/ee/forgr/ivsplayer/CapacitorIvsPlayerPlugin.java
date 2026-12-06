@@ -605,6 +605,10 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                     playerView.getPlayer().pause();
                     playerView.setClipToOutline(false);
                     _setPip(false, true);
+                    // Same events as closing the system PiP window, so the app can restore its layout.
+                    final JSObject ret = new JSObject();
+                    notifyListeners("closePip", ret);
+                    notifyListeners("stopPip", ret);
                 }
             }
         );
