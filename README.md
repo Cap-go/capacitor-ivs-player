@@ -30,7 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
-- **Foldable ready**: tested on iPhone Duo folded, unfolded and while folding. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Player**: `create()` with a stream URL, then `start()`, `pause()` and `delete()`.
 - **Layout**: `setFrame()` and `setPlayerPosition()` place the native player in front of or behind your web UI.
 - **Picture in picture**: `setPip()` with `startPip`, `stopPip` and `closePip` events.
@@ -69,10 +69,10 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Foldables, tablets and split screen
 
-The player re-lays out on fold, unfold and rotation.
+Players created with a default frame (at least one of `x`, `y`, `width` or `height` omitted) re-lay out on fold, unfold and rotation. If you pass all four values, call `setFrame` again after the size changes.
 
-- **iPhone Duo**: tested on the folded cover screen, the unfolded inner screen, and while folding and unfolding live.
-- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: The plugin follows the live window size instead of a size cached at launch.
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: default frames and the in-app floating player follow the container's live size.
 
 ## Install
 
