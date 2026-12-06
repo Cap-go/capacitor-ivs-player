@@ -246,6 +246,12 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                     if (state == Player.State.PLAYING && playerView.getParent() == null) {
                         FrameLayout mainPiPFrameLayout = getBridge().getActivity().findViewById(mainPiPFrameLayoutId);
                         mainPiPFrameLayout.addView(playerView);
+                        // The container may have resized (fold, rotation) while the player was detached
+                        // for a URL change: re-lay out a frame that follows the container.
+                        if (!isPip && requestedFrameFollowsContainer()) {
+                            int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, size.x);
+                            _setFrame(frame[0], frame[1], frame[2], frame[3]);
+                        }
                     }
                     // Keep the in-app PiP play/pause control (icon + TalkBack label) in sync.
                     if (playPauseButton != null) {
