@@ -226,6 +226,11 @@ window.customElements.define(
 
       CapacitorIvsPlayer.addListener('expandPip', (res) => log('expandPip', res));
       CapacitorIvsPlayer.addListener('closePip', (res) => log('closePip', res));
+      // Leaving the floating player keeps its frame: put the player back on the slot.
+      CapacitorIvsPlayer.addListener('stopPip', (res) => {
+        log('stopPip', res);
+        syncFrame();
+      });
 
       root.querySelector('#create-stream').addEventListener('click', () => create(false));
       root.querySelector('#autostart-stream').addEventListener('click', () => create(true));
@@ -247,6 +252,8 @@ window.customElements.define(
         const res = await CapacitorIvsPlayer.getPip();
         await CapacitorIvsPlayer.setPip({ pip: !res.pip });
         log('pip', !res.pip);
+        // setPip({ pip: false }) does not emit stopPip.
+        if (res.pip) syncFrame();
       });
     }
   },
