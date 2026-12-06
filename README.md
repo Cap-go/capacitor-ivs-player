@@ -30,6 +30,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Key features
 
+- **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Player**: `create()` with a stream URL, then `start()`, `pause()` and `delete()`.
 - **Layout**: `setFrame()` and `setPlayerPosition()` place the native player in front of or behind your web UI.
 - **Picture in picture**: `setPip()` with `startPip`, `stopPip` and `closePip` events.
@@ -65,6 +66,13 @@ npx cap sync
 Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
 
 No plugin API was removed: the JavaScript API of v9 is the same as v8.
+
+## Foldables, tablets and split screen
+
+Relayout on fold, unfold and rotation follows the latest frame you set, whether it came from `create()` or a later `setFrame()`. If that frame leaves out at least one of `x`, `y`, `width` or `height`, the player re-lays out on its own; if it gives all four, call `setFrame` again after the size changes. On Android, a `setFrame` call made while the in-app floating (PiP) player is shown is not applied, so call `setFrame` again once the floating player is gone: after the `stopPip` event when the user expands or closes it, or after your own `setPip({ pip: false })` call resolves (that call does not emit `stopPip`).
+
+- **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
+- **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: default frames and the in-app floating player follow the container's live size.
 
 ## Install
 
@@ -144,9 +152,20 @@ npx cap sync
 create(options: { url: string; pip?: boolean; title?: string; subtitle?: string; cover?: string; autoPlay?: boolean; toBack?: boolean; x?: number; y?: number; width?: number; height?: number; }) => Promise<void>
 ```
 
+Frame values are CSS pixels (iOS points, Android dp) relative to the web view.
+Omitted values follow the container the player is drawn in:
+`x` defaults to 0, `y` to the top safe-area inset on iOS (0 on Android),
+`width` to the container width, and `height` to 16:9 of the container width
+(also when an explicit `width` is passed).
+While any value is omitted, the player is laid out again automatically when the
+container changes size (rotation, split screen, or a foldable folding or unfolding).
+A fully explicit frame is kept as is: call `setFrame` again when your layout changes.
+
 | Param         | Type                                                                                                                                                                                           |
 | ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`options`** | <code>{ url: string; pip?: boolean; title?: string; subtitle?: string; cover?: string; autoPlay?: boolean; toBack?: boolean; x?: number; y?: number; width?: number; height?: number; }</code> |
+
+**Since:** 1.0.0
 
 --------------------
 
@@ -298,7 +317,15 @@ getPip() => Promise<{ pip: boolean; }>
 setFrame(options?: { x?: number | undefined; y?: number | undefined; width?: number | undefined; height?: number | undefined; } | undefined) => Promise<void>
 ```
 
-Set the frame of the player view, all number have to be positive and integers
+Set the frame of the player view, all number have to be positive and integers.
+Frame values are CSS pixels (iOS points, Android dp) relative to the web view.
+Omitted values follow the container the player is drawn in:
+`x` defaults to 0, `y` to the top safe-area inset on iOS (0 on Android),
+`width` to the container width, and `height` to 16:9 of the container width
+(also when an explicit `width` is passed).
+While any value is omitted, the player is laid out again automatically when the
+container changes size (rotation, split screen, or a foldable folding or unfolding).
+A fully explicit frame is kept as is: call `setFrame` again when your layout changes.
 
 | Param         | Type                                                                      | Description                                         |
 | ------------- | ------------------------------------------------------------------------- | --------------------------------------------------- |

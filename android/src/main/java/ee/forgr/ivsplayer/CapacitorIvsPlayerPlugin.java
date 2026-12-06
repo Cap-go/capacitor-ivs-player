@@ -6,6 +6,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Outline;
 import android.graphics.Point;
+import android.graphics.Rect;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -81,7 +82,14 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     private MediaRouteButton mediaRouteButton;
     private Boolean currentStateDisplayButton = true;
 
-    private Point size = new Point();
+    // Current size of the player container, in pixels. Refreshed on every container layout change so
+    // a fold, unfold, rotation or split-screen resize never leaves a stale screen size behind.
+    private final Point size = new Point();
+    // The frame last requested from JS (pixels); null values follow the container size.
+    private Integer requestedX;
+    private Integer requestedY;
+    private Integer requestedWidth;
+    private Integer requestedHeight;
     private Rational aspectRatio = new Rational(16, 9);
     private FrameLayout.LayoutParams playerViewParams;
     public String lastUrl = "";
@@ -160,7 +168,58 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     // function to calc 16:9 ratio height
     private int calcHeight(int width) {
-        return (int) ((width * 9.0) / 16.0);
+        return PlayerFrameMath.height16by9(width);
+    }
+
+    private Integer optionalDpToPixel(PluginCall call, String key) {
+        Float value = call.getFloat(key);
+        return value == null ? null : (int) convertDpToPixel(value);
+    }
+
+    private void rememberRequestedFrame(PluginCall call) {
+        requestedX = optionalDpToPixel(call, "x");
+        requestedY = optionalDpToPixel(call, "y");
+        requestedWidth = optionalDpToPixel(call, "width");
+        requestedHeight = optionalDpToPixel(call, "height");
+    }
+
+    private boolean requestedFrameFollowsContainer() {
+        return requestedX == null || requestedY == null || requestedWidth == null || requestedHeight == null;
+    }
+
+    /**
+     * Called when the player container changes size (fold, unfold, rotation, split screen). The
+     * activity is not recreated on these changes, so the player must be laid out again here.
+     */
+    private void onContainerResized(int width, int height) {
+        size.set(width, height);
+        Log.i("CapacitorIvsPlayer", "container resized: " + width + "x" + height);
+        if (playerView == null || playerView.getParent() == null || playerViewParams == null) {
+            return;
+        }
+        relayoutForContainer();
+    }
+
+    /**
+     * Lays the attached player out again for the current container size: the in-app floating
+     * player goes back to its corner, and a frame that follows the container is resolved again.
+     * Both replace a maximized layout, so the fullscreen flag is cleared to keep the next
+     * double-tap consistent. System PiP and fully explicit frames are left as they are.
+     */
+    private void relayoutForContainer() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && getActivity().isInPictureInPictureMode()) {
+            // System PiP: the player already matches its parent.
+            return;
+        }
+        if (isPip) {
+            // In-app floating player: recompute its corner for the new container.
+            isFullScreen = false;
+            layoutFloating();
+        } else if (requestedFrameFollowsContainer()) {
+            isFullScreen = false;
+            int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, size.x);
+            _setFrame(frame[0], frame[1], frame[2], frame[3]);
+        }
     }
 
     private void addPipListener() {
@@ -198,6 +257,11 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                     if (state == Player.State.PLAYING && playerView.getParent() == null) {
                         FrameLayout mainPiPFrameLayout = getBridge().getActivity().findViewById(mainPiPFrameLayoutId);
                         mainPiPFrameLayout.addView(playerView);
+                        // The container may have resized (fold, rotation) while the player was detached
+                        // for a URL change: lay the floating player or a container-following frame out again.
+                        if (playerViewParams != null) {
+                            relayoutForContainer();
+                        }
                     }
                     // Keep the in-app PiP play/pause control (icon + TalkBack label) in sync.
                     if (playPauseButton != null) {
@@ -291,6 +355,14 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
             mainPiPFrameLayout.setLayoutParams(
                 new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
             );
+            mainPiPFrameLayout.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+                int width = right - left;
+                int height = bottom - top;
+                if (width > 0 && height > 0 && (width != oldRight - oldLeft || height != oldBottom - oldTop)) {
+                    // Post: changing layout params from inside a layout pass is ignored until the next one.
+                    v.post(() -> onContainerResized(width, height));
+                }
+            });
             final FrameLayout finalMainPiPFrameLayout = mainPiPFrameLayout;
 
             getActivity().runOnUiThread(
@@ -459,12 +531,6 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     @PluginMethod
     public void create(PluginCall call) {
-        // Calculate the corresponding height for a 16:9 ratio
-        getDisplaySize();
-        var x = (int) convertDpToPixel(call.getFloat("x", 0.0f));
-        var y = (int) convertDpToPixel(call.getFloat("y", 0.0f));
-        var width = (int) convertDpToPixel(call.getFloat("width", convertPixelsToDp(size.x)));
-        var height = (int) convertDpToPixel(call.getFloat("height", convertPixelsToDp(calcHeight(size.x))));
         Log.i("CapacitorIvsPlayer", "create");
         String url = call.getString("url", "");
         if (url == null) {
@@ -481,8 +547,13 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
             new Runnable() {
                 @Override
                 public void run() {
+                    // Resolve the frame on the UI thread, in the same queue as setFrame and the
+                    // container resize listener, so requests never interleave.
+                    getDisplaySize();
+                    rememberRequestedFrame(call);
+                    int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, size.x);
                     cyclePlayer(prevUrl, url);
-                    _setFrame(x, y, width, height);
+                    _setFrame(frame[0], frame[1], frame[2], frame[3]);
                     playerView.setClipToOutline(false);
                     _setPlayerPosition(toBack);
                     setPip(call);
@@ -492,8 +563,18 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     }
 
     private void getDisplaySize() {
-        Display display = getActivity().getWindowManager().getDefaultDisplay();
-        display.getSize(size);
+        // Prefer the real container: it is what the player is laid out in, and it follows folds,
+        // rotation and multi-window. Fall back to the current window size before the first layout.
+        FrameLayout container = getActivity().findViewById(mainPiPFrameLayoutId);
+        if (container != null && container.getWidth() > 0 && container.getHeight() > 0) {
+            size.set(container.getWidth(), container.getHeight());
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Rect bounds = getActivity().getWindowManager().getCurrentWindowMetrics().getBounds();
+            size.set(bounds.width(), bounds.height());
+        } else {
+            Display display = getActivity().getWindowManager().getDefaultDisplay();
+            display.getSize(size);
+        }
         Log.i("CapacitorIvsPlayer", "getDisplaySize: " + size.x + "x" + size.y);
     }
 
@@ -540,6 +621,10 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                     playerView.getPlayer().pause();
                     playerView.setClipToOutline(false);
                     _setPip(false, true);
+                    // Same events as closing the system PiP window, so the app can restore its layout.
+                    final JSObject ret = new JSObject();
+                    notifyListeners("closePip", ret);
+                    notifyListeners("stopPip", ret);
                 }
             }
         );
@@ -873,8 +958,8 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                     FrameLayout.LayoutParams layoutParams = (FrameLayout.LayoutParams) playerView.getLayoutParams();
                     layoutParams.width = width;
                     layoutParams.height = height;
-                    layoutParams.leftMargin = Math.max(0, Math.min(playerView.getLeft(), size.x - width));
-                    layoutParams.topMargin = Math.max(0, Math.min(playerView.getTop(), size.y - height));
+                    layoutParams.leftMargin = PlayerFrameMath.clampOrigin(playerView.getLeft(), width, size.x);
+                    layoutParams.topMargin = PlayerFrameMath.clampOrigin(playerView.getTop(), height, size.y);
                     playerView.setLayoutParams(layoutParams);
                 }
             }
@@ -896,16 +981,14 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
         // Show the buttons for 3 seconds
         setAutoHideDisplayButton();
 
-        // get middile of screen x y
         getDisplaySize();
-        int halfScreenSizeX = size.x / 2;
-        int height = calcHeight(halfScreenSizeX);
-        // position the player view at the bottom right corner with a margin of 1/4 of
-        // screen
-        int x = size.x - halfScreenSizeX - 30;
-        int y = size.y - height - 30;
-        // get half of width and calculate height
-        _setFrame(x, y, halfScreenSizeX, height, true);
+        layoutFloating();
+    }
+
+    // Half the container width, 16:9, in the bottom-end corner of the current container.
+    private void layoutFloating() {
+        int[] frame = PlayerFrameMath.floatingFrame(size.x, size.y);
+        _setFrame(frame[0], frame[1], frame[2], frame[3], true);
     }
 
     // function to send webview to front
@@ -1040,11 +1123,9 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                 @Override
                 public void run() {
                     getDisplaySize();
-                    var x = (int) convertDpToPixel(call.getFloat("x", 0.0f));
-                    var y = (int) convertDpToPixel(call.getFloat("y", 0.0f));
-                    var width = (int) convertDpToPixel(call.getFloat("width", convertPixelsToDp(size.x)));
-                    var height = (int) convertDpToPixel(call.getFloat("height", convertPixelsToDp(calcHeight(size.x))));
-                    _setFrame(x, y, width, height);
+                    rememberRequestedFrame(call);
+                    int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, size.x);
+                    _setFrame(frame[0], frame[1], frame[2], frame[3]);
                     call.resolve();
                 }
             }
