@@ -197,6 +197,16 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
         if (playerView == null || playerView.getParent() == null || playerViewParams == null) {
             return;
         }
+        relayoutForContainer();
+    }
+
+    /**
+     * Lays the attached player out again for the current container size: the in-app floating
+     * player goes back to its corner, and a frame that follows the container is resolved again.
+     * Both replace a maximized layout, so the fullscreen flag is cleared to keep the next
+     * double-tap consistent. System PiP and fully explicit frames are left as they are.
+     */
+    private void relayoutForContainer() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && getActivity().isInPictureInPictureMode()) {
             // System PiP: the player already matches its parent.
             return;
@@ -206,7 +216,8 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
             isFullScreen = false;
             layoutFloating();
         } else if (requestedFrameFollowsContainer()) {
-            int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, width);
+            isFullScreen = false;
+            int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, size.x);
             _setFrame(frame[0], frame[1], frame[2], frame[3]);
         }
     }
@@ -247,10 +258,9 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                         FrameLayout mainPiPFrameLayout = getBridge().getActivity().findViewById(mainPiPFrameLayoutId);
                         mainPiPFrameLayout.addView(playerView);
                         // The container may have resized (fold, rotation) while the player was detached
-                        // for a URL change: re-lay out a frame that follows the container.
-                        if (!isPip && requestedFrameFollowsContainer()) {
-                            int[] frame = PlayerFrameMath.resolveFrame(requestedX, requestedY, requestedWidth, requestedHeight, size.x);
-                            _setFrame(frame[0], frame[1], frame[2], frame[3]);
+                        // for a URL change: lay the floating player or a container-following frame out again.
+                        if (playerViewParams != null) {
+                            relayoutForContainer();
                         }
                     }
                     // Keep the in-app PiP play/pause control (icon + TalkBack label) in sync.
