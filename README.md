@@ -69,7 +69,7 @@ No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Foldables, tablets and split screen
 
-Relayout on fold, unfold and rotation follows the latest frame you set, whether it came from `create()` or a later `setFrame()`. If that frame leaves out at least one of `x`, `y`, `width` or `height`, the player re-lays out on its own; if it gives all four, call `setFrame` again after the size changes. On Android, a `setFrame` call made while the in-app floating (PiP) player is shown is not applied, so call `setFrame` again after the `stopPip` event.
+Relayout on fold, unfold and rotation follows the latest frame you set, whether it came from `create()` or a later `setFrame()`. If that frame leaves out at least one of `x`, `y`, `width` or `height`, the player re-lays out on its own; if it gives all four, call `setFrame` again after the size changes. On Android, a `setFrame` call made while the in-app floating (PiP) player is shown is not applied, so call `setFrame` again once the floating player is gone: after the `stopPip` event when the user expands or closes it, or after your own `setPip({ pip: false })` call resolves (that call does not emit `stopPip`).
 
 - **iPhone Duo**: tested on the iPhone Duo simulator (iOS 27.2) on the folded cover screen, the unfolded inner screen, and through a live fold and unfold.
 - **Android foldables (Galaxy Z Fold, Pixel Fold), tablets and multi-window**: default frames and the in-app floating player follow the container's live size.
