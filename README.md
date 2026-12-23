@@ -754,6 +754,4 @@ Remove all listeners for this plugin.
 
 ## Credits
 
-<a id="credits"></a>
-
 This plugin was created originally for [Kick.com](https://kick.com) by [Capgo](https://capgo.app)
