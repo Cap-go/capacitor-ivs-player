@@ -1,6 +1,8 @@
-# @capgo/capacitor-ivs-player
+# Capacitor IVS Player Plugin: Native Amazon IVS Live Video
 
-Play Amazon IVS live streams in your Capacitor app with the native IVS player on iOS and Android, including picture in picture and playback events.
+<a id="capgocapacitor-ivs-player"></a>
+
+Play Amazon IVS live streams in your Capacitor app with the native IVS player on iOS and Android, including picture in picture and playback events. Install `@capgo/capacitor-ivs-player` to use the Amazon IVS Player SDKs on native iOS and Android; the web implementation is a no-op stub. Works in Ionic and plain Capacitor apps as a Capacitor live stream player for AWS IVS HLS playback.
 
 <a href="https://capgo.app/?ref=plugin_ivs_player"><img src="https://capgo.app/readme-banner.svg?repo=Cap-go/capacitor-ivs-player" alt="Capgo - Build Capacitor apps with AI, ship updates instantly" /></a>
 
@@ -13,7 +15,7 @@ Play Amazon IVS live streams in your Capacitor app with the native IVS player on
 > 🤖 **Building with an AI coding agent?** Install [Capgo skills](https://capgo.app/skills/?ref=plugin_ivs_player) so Claude Code, Codex, Cursor, Copilot, or Gemini CLI know how to install and use `@capgo/capacitor-ivs-player` in your Capacitor app: `npx skills add Cap-go/capgo-skills`. Then ask your agent: *"Add @capgo/capacitor-ivs-player to my Capacitor app and wire it up."* [Agent setup guides](https://capgo.app/agents/?ref=plugin_ivs_player) · [Hosted MCP](https://capgo.app/docs/ai/mcp/?ref=plugin_ivs_player)
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Cap-go/capacitor-ivs-player/main/assets/github-social-preview.png" alt="@capgo/capacitor-ivs-player for Capacitor apps" width="300" />
+  <img src="https://raw.githubusercontent.com/Cap-go/capacitor-ivs-player/main/assets/github-social-preview.png" alt="Capacitor IVS player plugin preview for Amazon IVS live streaming on iOS and Android" width="300" />
 </p>
 
 ## Built and maintained with AI
@@ -40,7 +42,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 
 ## Documentation
 
-The most complete doc is available here: https://capgo.app/docs/plugins/ivs-player/
+Read the [Capacitor IVS Player plugin documentation](https://capgo.app/docs/plugins/ivs-player/) for setup, API usage, and Amazon IVS stream URLs.
 
 ## Compatibility
 
@@ -53,19 +55,6 @@ The most complete doc is available here: https://capgo.app/docs/plugins/ivs-play
 | v5.\*.\*       | v5.\*.\*                | ❌          |
 
 > **Note:** The major version of this plugin follows the major version of Capacitor. Use the version that matches your Capacitor installation (e.g., plugin v9 for Capacitor 9). Only the latest major version is actively maintained.
-
-## Migrating from v8 to v9
-
-v9 of `@capgo/capacitor-ivs-player` targets Capacitor 9. Update Capacitor and this plugin together, then sync the native projects:
-
-```bash
-npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-ivs-player@^9.0.0
-npx cap sync
-```
-
-Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
-
-No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## Foldables, tablets and split screen
 
@@ -95,6 +84,18 @@ npm install @capgo/capacitor-ivs-player
 npx cap sync
 ```
 
+## Migrating from v8 to v9
+
+v9 of `@capgo/capacitor-ivs-player` targets Capacitor 9. Update Capacitor and this plugin together, then sync the native projects:
+
+```bash
+npm install @capacitor/core@^9.0.0 @capacitor/cli@^9.0.0 @capacitor/ios@^9.0.0 @capacitor/android@^9.0.0 @capgo/capacitor-ivs-player@^9.0.0
+npx cap sync
+```
+
+Capacitor 9 needs Node.js 24+, iOS 16+ (Xcode 27) and Android minSdk 26 / compileSdk 37. Follow the official [Capacitor 9 update guide](https://capacitorjs.com/docs/updating/9-0) for the app side changes.
+
+No plugin API was removed: the JavaScript API of v9 is the same as v8.
 
 ## API
 
@@ -751,6 +752,6 @@ Remove all listeners for this plugin.
 </docgen-api>
 
 
-# Credits
+## Credits
 
 This plugin was created originally for [Kick.com](https://kick.com) by [Capgo](https://capgo.app)
