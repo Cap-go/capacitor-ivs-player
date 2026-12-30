@@ -30,12 +30,14 @@ func stateToStateName(_ state: IVSPlayer.State) -> String {
 
 class CapacitorIVSPlayer: NSObject, IVSPlayer.Delegate {
 
-    var capacitorPlugin: CapacitorIvsPlayerPlugin!
+    // Weak: the plugin owns this delegate, so a strong reference would keep both alive forever.
+    weak var capacitorPlugin: CapacitorIvsPlayerPlugin!
 
     func player(_ player: IVSPlayer, didChangeState state: IVSPlayer.State) {
         //        print("CapacitorIVSPlayer state change \(state)")
         let stateName = stateToStateName(state)
         print("CapacitorIVSPlayer \(stateName)")
+        guard let capacitorPlugin = capacitorPlugin else { return }
         if state == .ready && capacitorPlugin.autoPlay &&
             !capacitorPlugin.isCastActive {
             capacitorPlugin.player.play()
@@ -48,29 +50,29 @@ class CapacitorIVSPlayer: NSObject, IVSPlayer.Delegate {
     }
 
     func player(_ player: IVSPlayer, didOutputCue cue: IVSCue) {
-        capacitorPlugin.notifyListeners("onCue", data: ["cue": cue])
+        capacitorPlugin?.notifyListeners("onCue", data: ["cue": cue])
     }
 
     func player(_ player: IVSPlayer, didChangeDuration duration: CMTime) {
-        capacitorPlugin.notifyListeners("onDuration", data: ["duration": duration.seconds])
+        capacitorPlugin?.notifyListeners("onDuration", data: ["duration": duration.seconds])
     }
 
     func player(_ player: IVSPlayer, didFailWithError error: Error) {
-        capacitorPlugin.notifyListeners("onError", data: ["error": error.localizedDescription])
+        capacitorPlugin?.notifyListeners("onError", data: ["error": error.localizedDescription])
     }
 
     func playerWillRebuffer(_ player: IVSPlayer) {
-        capacitorPlugin.notifyListeners("onRebuffer", data: [:])
+        capacitorPlugin?.notifyListeners("onRebuffer", data: [:])
     }
     func player(_ player: IVSPlayer, didSeekTo time: CMTime) {
-        capacitorPlugin.notifyListeners("onSeek", data: ["position": time.seconds])
+        capacitorPlugin?.notifyListeners("onSeek", data: ["position": time.seconds])
     }
     func player(_ player: IVSPlayer, didChangeVideoSize videoSize: CGSize) {
-        capacitorPlugin.notifyListeners("onVideoSize", data: ["videoSize": videoSize])
+        capacitorPlugin?.notifyListeners("onVideoSize", data: ["videoSize": videoSize])
     }
 
     func player(_ player: IVSPlayer, didChangeQuality quality: IVSQuality?) {
-        capacitorPlugin.notifyListeners("onQuality", data: ["quality": quality?.name ?? ""])
+        capacitorPlugin?.notifyListeners("onQuality", data: ["quality": quality?.name ?? ""])
     }
 
 }
@@ -182,6 +184,15 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         }
         self.ivsPlayerViewProvider = provider
         NativeSurfaceRegistry.shared.registerViewProvider(provider)
+        #endif
+    }
+
+    deinit {
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        // The shared registry keeps the provider alive, so release its players when the bridge goes away.
+        // Capture the provider, never self, which is already being deallocated.
+        let provider = ivsPlayerViewProvider
+        DispatchQueue.main.async { provider?.destroyAllViews() }
         #endif
     }
 
@@ -359,7 +370,8 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         let commandCenter = MPRemoteCommandCenter.shared()
 
         commandCenter.playCommand.isEnabled = true
-        commandCenter.playCommand.addTarget { [unowned self] _ in
+        commandCenter.playCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
             if self.player.state != .playing {
                 self.player.play()
                 return .success
@@ -368,7 +380,8 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         }
 
         commandCenter.pauseCommand.isEnabled = true
-        commandCenter.pauseCommand.addTarget { [unowned self] _ in
+        commandCenter.pauseCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
             if self.player.state == .playing {
                 self.player.pause()
                 return .success

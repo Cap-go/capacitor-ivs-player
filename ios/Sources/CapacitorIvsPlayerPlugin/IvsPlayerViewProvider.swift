@@ -177,6 +177,14 @@ final class IvsPlayerViewProvider: NSObject, NativeViewProvider {
         view.subviews.forEach { $0.removeFromSuperview() }
     }
 
+    /// Release every mounted player, for when the owning plugin goes away without surfaces being unmounted.
+    @MainActor
+    func destroyAllViews() {
+        let sessions = Array(sessionsBySurfaceId.values)
+        sessionsBySurfaceId.removeAll()
+        sessions.forEach { cleanup(session: $0) }
+    }
+
     @MainActor
     private func cleanup(session: SurfacePlayerSession) {
         if #available(iOS 15, *),
