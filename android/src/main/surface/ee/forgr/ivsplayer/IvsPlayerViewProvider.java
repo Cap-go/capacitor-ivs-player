@@ -62,10 +62,23 @@ public class IvsPlayerViewProvider implements NativeViewProvider {
     }
 
     private final ConcurrentHashMap<String, SurfacePlayerEntry> sessions = new ConcurrentHashMap<>();
-    private final IvsPlayerSurfaceErrorListener errorListener;
+
+    @Nullable
+    private volatile IvsPlayerSurfaceErrorListener errorListener;
 
     IvsPlayerViewProvider(@NonNull IvsPlayerSurfaceErrorListener errorListener) {
         this.errorListener = errorListener;
+    }
+
+    void clearErrorListener() {
+        errorListener = null;
+    }
+
+    void reportError(@NonNull String surfaceId, @NonNull String message, int code) {
+        IvsPlayerSurfaceErrorListener listener = errorListener;
+        if (listener != null) {
+            listener.onSurfaceError(surfaceId, message, code);
+        }
     }
 
     /** Start playback now, or as soon as the stream is ready. Returns false when the surface is not mounted. */
@@ -134,7 +147,7 @@ public class IvsPlayerViewProvider implements NativeViewProvider {
             @Override
             public void onError(@NonNull PlayerException exception) {
                 String message = exception.getErrorMessage();
-                errorListener.onSurfaceError(surfaceId, message != null ? message : exception.toString(), exception.getCode());
+                reportError(surfaceId, message != null ? message : exception.toString(), exception.getCode());
             }
 
             @Override

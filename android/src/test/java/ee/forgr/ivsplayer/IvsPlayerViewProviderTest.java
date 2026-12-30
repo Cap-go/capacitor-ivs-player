@@ -6,8 +6,10 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.Test;
 
@@ -57,5 +59,17 @@ public class IvsPlayerViewProviderTest {
 
         Map<String, String> invalid = Collections.singletonMap("volume", "invalid");
         assertNull(IvsPlayerViewProvider.parseOptions(invalid).volume);
+    }
+
+    @Test
+    public void reportError_stopsAfterTheListenerIsCleared() {
+        List<String> errors = new ArrayList<>();
+        IvsPlayerViewProvider provider = new IvsPlayerViewProvider((surfaceId, message, code) ->
+            errors.add(surfaceId + ":" + message + ":" + code)
+        );
+        provider.reportError("one", "expired", 403);
+        provider.clearErrorListener();
+        provider.reportError("one", "late", 500);
+        assertEquals(Collections.singletonList("one:expired:403"), errors);
     }
 }

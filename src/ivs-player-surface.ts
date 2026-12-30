@@ -118,7 +118,10 @@ export class IvsPlayerSurface {
    * Rejects when the surface is not mounted.
    */
   public async play(): Promise<void> {
-    await this.enqueue(() => CapacitorIvsPlayer.playSurface({ surfaceId: this.surfaceId }));
+    await this.enqueue(async () => {
+      this.assertMounted();
+      await CapacitorIvsPlayer.playSurface({ surfaceId: this.surfaceId });
+    });
   }
 
   /**
@@ -127,7 +130,10 @@ export class IvsPlayerSurface {
    * Rejects when the surface is not mounted.
    */
   public async pause(): Promise<void> {
-    await this.enqueue(() => CapacitorIvsPlayer.pauseSurface({ surfaceId: this.surfaceId }));
+    await this.enqueue(async () => {
+      this.assertMounted();
+      await CapacitorIvsPlayer.pauseSurface({ surfaceId: this.surfaceId });
+    });
   }
 
   /**
@@ -150,6 +156,10 @@ export class IvsPlayerSurface {
    */
   public async unmount(): Promise<void> {
     await this.enqueue(() => this.reset());
+  }
+
+  private assertMounted(): void {
+    if (!this.placement) throw new Error(`No IVS player surface is mounted for '${this.surfaceId}'`);
   }
 
   private enqueue<T>(operation: () => Promise<T>): Promise<T> {

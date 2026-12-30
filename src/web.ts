@@ -19,13 +19,11 @@ export class CapacitorIvsPlayerWeb extends WebPlugin implements CapacitorIvsPlay
     console.log('pause');
     return;
   }
-  async playSurface(options: { surfaceId: string }): Promise<void> {
-    console.log('playSurface', options);
-    return;
+  async playSurface(): Promise<void> {
+    throw this.unavailable('IVS player surfaces are not available on web.');
   }
-  async pauseSurface(options: { surfaceId: string }): Promise<void> {
-    console.log('pauseSurface', options);
-    return;
+  async pauseSurface(): Promise<void> {
+    throw this.unavailable('IVS player surfaces are not available on web.');
   }
   async cast(): Promise<void> {
     console.log('cast');

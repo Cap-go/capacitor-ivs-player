@@ -12,6 +12,8 @@ final class IvsPlayerSurfaces {
 
     void register() {}
 
+    void detach() {}
+
     boolean play(@NonNull String surfaceId) {
         return false;
     }

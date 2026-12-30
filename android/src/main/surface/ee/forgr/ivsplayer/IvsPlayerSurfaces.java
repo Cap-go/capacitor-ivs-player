@@ -19,6 +19,11 @@ final class IvsPlayerSurfaces {
         NativeSurfaceRegistry.registerViewProvider(provider);
     }
 
+    /** Stop reporting errors to the plugin. The registry keeps the provider after the plugin is destroyed. */
+    void detach() {
+        provider.clearErrorListener();
+    }
+
     boolean play(@NonNull String surfaceId) {
         return provider.play(surfaceId);
     }

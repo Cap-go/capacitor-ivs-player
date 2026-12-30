@@ -88,6 +88,18 @@ test('plays and pauses its own surface once mounted', async () => {
   assert.deepEqual(calls[1].options, { surfaceId: 'one' });
 });
 
+test('rejects play and pause while not mounted', async () => {
+  const surface = createSurface({ surfaceId: 'one' });
+  await assert.rejects(surface.play(), /No IVS player surface is mounted for 'one'/);
+  await assert.rejects(surface.pause(), /No IVS player surface is mounted for 'one'/);
+  assert.deepEqual(names(), []);
+  await surface.mount();
+  await surface.play();
+  await surface.unmount();
+  await assert.rejects(surface.play(), /No IVS player surface is mounted for 'one'/);
+  assert.deepEqual(names(), ['mountNativeView', 'playSurface', 'unmountNativeView']);
+});
+
 test('forwards only its own errors and stops after unmount', async () => {
   const errors = [];
   const surface = createSurface({ surfaceId: 'one', onError: (error) => errors.push(error) });
