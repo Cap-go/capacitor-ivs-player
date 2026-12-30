@@ -1,17 +1,15 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { beforeEach, test } from 'node:test';
+import { after, beforeEach, test } from 'node:test';
 
-const require = createRequire(import.meta.url);
+import { loadPlugin } from './load-plugin.mjs';
 
-// Fake native bridge, installed before @capacitor/core is loaded.
+// Fake native bridge, installed by loadPlugin() before @capacitor/core is loaded.
 let calls = [];
 let listeners = new Map();
 let mountFailures = 0;
 const method = (name, rtype = 'promise') => ({ name, rtype });
-globalThis.CapacitorCustomPlatform = { name: 'test' };
-globalThis.Capacitor = {
+const bridge = {
   PluginHeaders: [
     {
       name: 'NativeSurface',
@@ -49,7 +47,10 @@ globalThis.Capacitor = {
 
 // Loaded at the top level on purpose: no DOM global exists yet, like on a server.
 assert.equal(typeof globalThis.HTMLElement, 'undefined');
-const { CapacitorIvsPlayer, IvsPlayerSurface } = require('../dist/plugin.cjs.js');
+const {
+  plugin: { CapacitorIvsPlayer, IvsPlayerSurface },
+  unload,
+} = loadPlugin({ CapacitorCustomPlatform: { name: 'test' }, Capacitor: bridge });
 
 globalThis.HTMLElement = class {};
 globalThis.window = Object.assign(new EventTarget(), { innerHeight: 800, scrollX: 0, scrollY: 0 });
@@ -57,6 +58,12 @@ globalThis.window = Object.assign(new EventTarget(), { innerHeight: 800, scrollX
 const element = { getBoundingClientRect: () => ({ left: 0, top: 0, width: 320, height: 180 }) };
 const names = () => calls.map(({ name }) => name);
 const createSurface = (options) => new IvsPlayerSurface(element, { url: 'https://example.com/a.m3u8', ...options });
+
+after(() => {
+  unload();
+  delete globalThis.HTMLElement;
+  delete globalThis.window;
+});
 
 beforeEach(() => {
   calls = [];

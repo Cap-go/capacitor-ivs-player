@@ -149,7 +149,7 @@ await playerSurface.syncGeometry();
 await playerSurface.unmount();
 ```
 
-After an error, call `unmount()` then `mount()` to retry with a fresh player. If `mount()` itself rejects, just call `mount()` again. To observe every surface at once, use `CapacitorIvsPlayer.addListener('onSurfaceError', ...)`.
+After an error, call `unmount()` then `mount()` to retry with a fresh player. If `mount()` itself rejects, just call `mount()` again. On web `mount()` rejects with code `UNAVAILABLE`, so fall back to a web player there. To observe every surface at once, use `CapacitorIvsPlayer.addListener('onSurfaceError', ...)`.
 
 ## API
 

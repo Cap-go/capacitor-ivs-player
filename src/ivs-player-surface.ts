@@ -1,3 +1,4 @@
+import { Capacitor, CapacitorException, ExceptionCode } from '@capacitor/core';
 import type { NativeViewController, NativeViewPlacement } from '@capgo/capacitor-native-surface';
 
 import type { IvsPlayerSurfaceError, PluginListenerHandle } from './definitions';
@@ -81,10 +82,15 @@ export class IvsPlayerSurface {
    * Mount the native Amazon IVS player view onto the DOM placeholder.
    *
    * When mounting fails the surface is reset, so `mount()` can be called again.
+   * Rejects with code `UNAVAILABLE` on web, where no native player exists.
    */
   public async mount(): Promise<NativeViewPlacement> {
     return this.enqueue(async () => {
       if (this.placement) return this.placement;
+      // The controller would resolve a placement on web without creating a player.
+      if (!Capacitor.isNativePlatform()) {
+        throw new CapacitorException('IVS player surfaces are not available on web.', ExceptionCode.Unavailable);
+      }
       try {
         // Loaded on demand: the module needs the DOM, and this package must stay importable on a server.
         const { NativeViewController } = await import('@capgo/capacitor-native-surface');
