@@ -33,6 +33,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 - **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Player**: `create()` with a stream URL, then `start()`, `pause()` and `delete()`.
 - **Layout**: `setFrame()` and `setPlayerPosition()` place the native player in front of or behind your web UI.
+- **In-feed native surface (Mode B)**: `IvsPlayerSurface` mounts a scroll-linked native IVS player inside DOM feeds and cards via `@capgo/capacitor-native-surface` (`same-layer` placement) without the `toBack` transparent-WebView hack.
 - **Picture in picture**: `setPip()` with `startPip`, `stopPip` and `closePip` events.
 - **Quality**: `setAutoQuality()` and quality change events.
 - **Playback events**: state, duration, cues, rebuffering, seek and error listeners.
@@ -95,6 +96,37 @@ npm install @capgo/capacitor-ivs-player
 npx cap sync
 ```
 
+## In-feed streams with `@capgo/capacitor-native-surface` (Mode B)
+
+`IvsPlayerSurface` mounts a **real native** Amazon IVS `IVSPlayerView` (iOS) / `PlayerView` (Android) synchronized to a DOM placeholder using `@capgo/capacitor-native-surface` **Mode B** (`same-layer` by default). Live IVS streams scroll naturally inside DOM feeds and cards without requiring the `toBack` transparent-WebView hack, while preserving native IVS hardware decoding and Picture-in-Picture.
+
+```typescript
+import { IvsPlayerSurface } from '@capgo/capacitor-ivs-player';
+
+const feedScroll = document.querySelector<HTMLElement>('.feed-scroll');
+const slotEl = document.querySelector<HTMLElement>('.ivs-player-slot')!;
+
+const playerSurface = new IvsPlayerSurface(slotEl, {
+  url: 'https://fcc3ddae59ed.us-west-2.playback.live-video.net/api/video/v1/us-west-2.893648527354.channel.DmumNckWFTqz.m3u8',
+  autoPlay: true,
+  muted: false,
+  volume: 1,
+  scrollContainer: feedScroll,
+});
+
+// Mounts a native IVS player inside the scroll container (`same-layer` on iOS, clipped overlay on Android)
+await playerSurface.mount();
+
+// Temporarily hide behind a modal without destroying the player
+await playerSurface.setVisible(false);
+await playerSurface.setVisible(true);
+
+// Force geometry sync after manual DOM layout changes
+await playerSurface.syncGeometry();
+
+// Clean up when the feed item unmounts
+await playerSurface.unmount();
+```
 
 ## API
 

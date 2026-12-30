@@ -32,6 +32,7 @@ import androidx.core.app.PictureInPictureModeChangedInfo;
 import androidx.core.util.Consumer;
 import androidx.lifecycle.Lifecycle;
 import androidx.mediarouter.app.MediaRouteButton;
+import app.capgo.nativesurface.core.NativeSurfaceRegistry;
 import com.amazonaws.ivs.player.Cue;
 import com.amazonaws.ivs.player.Player;
 import com.amazonaws.ivs.player.PlayerException;
@@ -63,6 +64,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     private final int mainPiPFrameLayoutId = 257;
     private PlayerView playerView;
+    private final IvsPlayerViewProvider ivsPlayerViewProvider = new IvsPlayerViewProvider();
     // Material minimum touch target, and the inset between the target and the player edge.
     private static final float BUTTON_TARGET_DP = 48f;
     private static final float BUTTON_INSET_DP = 4f;
@@ -690,6 +692,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
+        NativeSurfaceRegistry.registerViewProvider(ivsPlayerViewProvider);
         getDisplaySize();
         setupCastListener();
         mediaRouteButton = new MediaRouteButton(bridge.getActivity());

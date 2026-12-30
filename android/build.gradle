@@ -49,6 +49,7 @@ repositories {
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation project(':capacitor-android')
+    implementation project(':capgo-capacitor-native-surface')
     implementation 'com.amazonaws:ivs-player:1.56.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.2'
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

@@ -5,6 +5,12 @@ import UIKit
 import AVKit
 import MediaPlayer
 
+#if canImport(CapgoNativeSurfaceCore)
+import CapgoNativeSurfaceCore
+#elseif canImport(CapgoCapacitorNativeSurface)
+import CapgoCapacitorNativeSurface
+#endif
+
 func stateToStateName(_ state: IVSPlayer.State) -> String {
     switch state {
     case .idle:
@@ -89,7 +95,7 @@ class TouchThroughView: IVSPlayerView {
  * here: https://capacitorjs.com/docs/plugins/ios
  */
 @objc(CapacitorIvsPlayerPlugin)
-public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDelegate, CAPBridgedPlugin {
+public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDelegate, CAPBridgedPlugin { // swiftlint:disable:this type_body_length
     public let identifier = "CapacitorIvsPlayerPlugin"
     public let jsName = "CapacitorIvsPlayer"
     public let pluginMethods: [CAPPluginMethod] = [
@@ -138,6 +144,9 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
     var isCastActive: Bool = false
     var avPlayer: AVPlayer?
     var backgroundState: String = "PAUSED"
+    #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+    private var ivsPlayerViewProvider: IvsPlayerViewProvider?
+    #endif
 
     override public func load() {
         self.webView?.backgroundColor = UIColor.black
@@ -160,6 +169,12 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         player.delegate = playerDelegate
         self.playerView.player = self.player
         self.preparePictureInPicture()
+
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        let provider = IvsPlayerViewProvider()
+        self.ivsPlayerViewProvider = provider
+        NativeSurfaceRegistry.shared.registerViewProvider(provider)
+        #endif
     }
 
     func createAvPlayer(url: URL?) {

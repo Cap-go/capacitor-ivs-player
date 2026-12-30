@@ -1,0 +1,159 @@
+import AmazonIVSPlayer
+import AVKit
+import Foundation
+import UIKit
+
+#if canImport(CapgoNativeSurfaceCore)
+import CapgoNativeSurfaceCore
+#elseif canImport(CapgoCapacitorNativeSurface)
+import CapgoCapacitorNativeSurface
+#endif
+
+#if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+
+struct IvsPlayerSurfaceConfig: Equatable {
+    let url: URL?
+    let autoPlay: Bool
+    let muted: Bool
+    let volume: Float?
+    let pip: Bool
+
+    static func parse(options: [String: String]) -> IvsPlayerSurfaceConfig {
+        let trimmedUrl = options["url"]?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let parsedUrl = trimmedUrl.isEmpty ? nil : URL(string: trimmedUrl)
+        let autoPlay = parseBool(options["autoPlay"], defaultValue: true)
+        let muted = parseBool(options["muted"], defaultValue: false)
+        let pip = parseBool(options["pip"], defaultValue: false)
+
+        var volume: Float?
+        if let rawVolume = options["volume"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           let parsed = Float(rawVolume),
+           parsed.isFinite {
+            volume = min(1.0, max(0.0, parsed))
+        }
+
+        return IvsPlayerSurfaceConfig(
+            url: parsedUrl,
+            autoPlay: autoPlay,
+            muted: muted,
+            volume: volume,
+            pip: pip
+        )
+    }
+
+    private static func parseBool(_ value: String?, defaultValue: Bool) -> Bool {
+        guard let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !trimmed.isEmpty else {
+            return defaultValue
+        }
+        if trimmed == "true" || trimmed == "1" {
+            return true
+        }
+        if trimmed == "false" || trimmed == "0" {
+            return false
+        }
+        return defaultValue
+    }
+}
+
+/// Mode B (`NativeViewProvider`) host for Amazon IVS `IVSPlayerView` instances.
+///
+/// Embeds a genuine `IVSPlayerView` inside the native view hierarchy (same-layer inside a
+/// scroll container, or overlay/underlay) via `@capgo/capacitor-native-surface`, avoiding
+/// the `toBack` transparent-WebView hack while preserving native IVS decoding and PiP.
+final class IvsPlayerViewProvider: NSObject, NativeViewProvider {
+    static let providerViewType = "ivs-player"
+
+    let viewType: String = IvsPlayerViewProvider.providerViewType
+
+    private final class SurfacePlayerSession: NSObject, IVSPlayer.Delegate {
+        let player: IVSPlayer
+        let playerView: IVSPlayerView
+        let autoPlay: Bool
+        var pipController: Any?
+
+        init(player: IVSPlayer, playerView: IVSPlayerView, autoPlay: Bool) {
+            self.player = player
+            self.playerView = playerView
+            self.autoPlay = autoPlay
+            super.init()
+        }
+
+        func player(_ player: IVSPlayer, didChangeState state: IVSPlayer.State) {
+            if state == .ready && autoPlay {
+                player.play()
+            }
+        }
+    }
+
+    @MainActor
+    private var sessionsBySurfaceId: [String: SurfacePlayerSession] = [:]
+
+    @MainActor
+    func createView(surfaceId: String, options: [String: String]) -> UIView {
+        if let existing = sessionsBySurfaceId.removeValue(forKey: surfaceId) {
+            cleanup(session: existing)
+        }
+
+        let config = IvsPlayerSurfaceConfig.parse(options: options)
+
+        let player = IVSPlayer()
+        player.muted = config.muted
+        if let volume = config.volume {
+            player.volume = volume
+        }
+
+        let playerView = IVSPlayerView()
+        playerView.backgroundColor = .black
+        playerView.videoGravity = .resizeAspect
+        playerView.player = player
+
+        let session = SurfacePlayerSession(
+            player: player,
+            playerView: playerView,
+            autoPlay: config.autoPlay
+        )
+        player.delegate = session
+
+        if config.pip,
+           #available(iOS 15, *),
+           AVPictureInPictureController.isPictureInPictureSupported(),
+           let pipController = AVPictureInPictureController(ivsPlayerLayer: playerView.playerLayer) {
+            pipController.canStartPictureInPictureAutomaticallyFromInline = true
+            session.pipController = pipController
+        }
+
+        sessionsBySurfaceId[surfaceId] = session
+
+        if let url = config.url {
+            player.load(url)
+        }
+
+        return playerView
+    }
+
+    @MainActor
+    func destroyView(surfaceId: String, view: UIView) {
+        if let session = sessionsBySurfaceId.removeValue(forKey: surfaceId) {
+            cleanup(session: session)
+        }
+        view.subviews.forEach { $0.removeFromSuperview() }
+    }
+
+    @MainActor
+    private func cleanup(session: SurfacePlayerSession) {
+        if #available(iOS 15, *),
+           let pipController = session.pipController as? AVPictureInPictureController,
+           pipController.isPictureInPictureActive {
+            pipController.stopPictureInPicture()
+        }
+        session.pipController = nil
+        session.player.pause()
+        session.player.load(nil)
+        session.player.delegate = nil
+        session.playerView.player = nil
+        session.playerView.removeFromSuperview()
+    }
+}
+
+#endif

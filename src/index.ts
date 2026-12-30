@@ -7,4 +7,5 @@ const CapacitorIvsPlayer = registerPlugin<CapacitorIvsPlayerPlugin>('CapacitorIv
 });
 
 export * from './definitions';
+export * from './ivs-player-surface';
 export { CapacitorIvsPlayer };
