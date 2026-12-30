@@ -32,7 +32,6 @@ import androidx.core.app.PictureInPictureModeChangedInfo;
 import androidx.core.util.Consumer;
 import androidx.lifecycle.Lifecycle;
 import androidx.mediarouter.app.MediaRouteButton;
-import app.capgo.nativesurface.core.NativeSurfaceRegistry;
 import com.amazonaws.ivs.player.Cue;
 import com.amazonaws.ivs.player.Player;
 import com.amazonaws.ivs.player.PlayerException;
@@ -55,6 +54,7 @@ import com.google.android.gms.cast.framework.SessionManagerListener;
 import com.google.android.gms.cast.framework.media.RemoteMediaClient;
 import com.google.android.gms.common.api.ResultCallback;
 import com.google.android.gms.common.images.WebImage;
+import java.util.function.Predicate;
 import org.json.JSONArray;
 
 @CapacitorPlugin(name = "CapacitorIvsPlayer")
@@ -64,7 +64,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     private final int mainPiPFrameLayoutId = 257;
     private PlayerView playerView;
-    private final IvsPlayerViewProvider ivsPlayerViewProvider = new IvsPlayerViewProvider();
+    private final IvsPlayerSurfaces surfaces = new IvsPlayerSurfaces(this::notifySurfaceError);
     // Material minimum touch target, and the inset between the target and the player edge.
     private static final float BUTTON_TARGET_DP = 48f;
     private static final float BUTTON_INSET_DP = 4f;
@@ -692,7 +692,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
-        NativeSurfaceRegistry.registerViewProvider(ivsPlayerViewProvider);
+        surfaces.register();
         getDisplaySize();
         setupCastListener();
         mediaRouteButton = new MediaRouteButton(bridge.getActivity());
@@ -803,6 +803,39 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
         setPlayPauseButtonState(false);
         playerView.getPlayer().pause();
         call.resolve();
+    }
+
+    @PluginMethod
+    public void playSurface(PluginCall call) {
+        runSurfaceCommand(call, surfaces::play);
+    }
+
+    @PluginMethod
+    public void pauseSurface(PluginCall call) {
+        runSurfaceCommand(call, surfaces::pause);
+    }
+
+    private void runSurfaceCommand(PluginCall call, Predicate<String> command) {
+        String surfaceId = call.getString("surfaceId");
+        if (surfaceId == null || surfaceId.isEmpty()) {
+            call.reject("surfaceId is required");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            if (command.test(surfaceId)) {
+                call.resolve();
+            } else {
+                call.reject("No IVS player surface is mounted for '" + surfaceId + "'");
+            }
+        });
+    }
+
+    private void notifySurfaceError(String surfaceId, String message, int code) {
+        JSObject ret = new JSObject();
+        ret.put("surfaceId", surfaceId);
+        ret.put("error", message);
+        ret.put("code", code);
+        notifyListeners("onSurfaceError", ret);
     }
 
     @PluginMethod

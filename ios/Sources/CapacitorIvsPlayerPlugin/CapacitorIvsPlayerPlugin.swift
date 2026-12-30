@@ -102,6 +102,8 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         CAPPluginMethod(name: "create", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pause", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playSurface", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pauseSurface", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getUrl", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "delete", returnType: CAPPluginReturnPromise),
@@ -171,7 +173,13 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         self.preparePictureInPicture()
 
         #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
-        let provider = IvsPlayerViewProvider()
+        let provider = IvsPlayerViewProvider { [weak self] surfaceId, error in
+            self?.notifyListeners("onSurfaceError", data: [
+                "surfaceId": surfaceId,
+                "error": error.localizedDescription,
+                "code": (error as NSError).code
+            ])
+        }
         self.ivsPlayerViewProvider = provider
         NativeSurfaceRegistry.shared.registerViewProvider(provider)
         #endif
@@ -731,6 +739,34 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
     @objc func getState(_ call: CAPPluginCall) {
         let stateName = stateToStateName(player.state)
         call.resolve(["state": stateName])
+    }
+
+    @objc func playSurface(_ call: CAPPluginCall) {
+        runSurfaceCommand(call, play: true)
+    }
+
+    @objc func pauseSurface(_ call: CAPPluginCall) {
+        runSurfaceCommand(call, play: false)
+    }
+
+    private func runSurfaceCommand(_ call: CAPPluginCall, play: Bool) {
+        guard let surfaceId = call.getString("surfaceId"), !surfaceId.isEmpty else {
+            call.reject("surfaceId is required")
+            return
+        }
+        DispatchQueue.main.async {
+            var handled = false
+            #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+            if let provider = self.ivsPlayerViewProvider {
+                handled = play ? provider.play(surfaceId: surfaceId) : provider.pause(surfaceId: surfaceId)
+            }
+            #endif
+            if handled {
+                call.resolve()
+            } else {
+                call.reject("No IVS player surface is mounted for '\(surfaceId)'")
+            }
+        }
     }
 
     @objc func pause(_ call: CAPPluginCall) {

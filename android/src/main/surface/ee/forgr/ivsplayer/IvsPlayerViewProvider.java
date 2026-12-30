@@ -16,6 +16,7 @@ import com.amazonaws.ivs.player.Quality;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Mode B ({@link NativeViewProvider}) host for Amazon IVS {@link PlayerView} instances.
@@ -51,14 +52,43 @@ public class IvsPlayerViewProvider implements NativeViewProvider {
 
         final PlayerView playerView;
         final Player.Listener listener;
+        final AtomicBoolean playWhenReady;
 
-        SurfacePlayerEntry(PlayerView playerView, Player.Listener listener) {
+        SurfacePlayerEntry(PlayerView playerView, Player.Listener listener, AtomicBoolean playWhenReady) {
             this.playerView = playerView;
             this.listener = listener;
+            this.playWhenReady = playWhenReady;
         }
     }
 
     private final ConcurrentHashMap<String, SurfacePlayerEntry> sessions = new ConcurrentHashMap<>();
+    private final IvsPlayerSurfaceErrorListener errorListener;
+
+    IvsPlayerViewProvider(@NonNull IvsPlayerSurfaceErrorListener errorListener) {
+        this.errorListener = errorListener;
+    }
+
+    /** Start playback now, or as soon as the stream is ready. Returns false when the surface is not mounted. */
+    boolean play(@NonNull String surfaceId) {
+        SurfacePlayerEntry entry = sessions.get(surfaceId);
+        if (entry == null) {
+            return false;
+        }
+        entry.playWhenReady.set(true);
+        entry.playerView.getPlayer().play();
+        return true;
+    }
+
+    /** Pause playback and cancel a pending autoplay. Returns false when the surface is not mounted. */
+    boolean pause(@NonNull String surfaceId) {
+        SurfacePlayerEntry entry = sessions.get(surfaceId);
+        if (entry == null) {
+            return false;
+        }
+        entry.playWhenReady.set(false);
+        entry.playerView.getPlayer().pause();
+        return true;
+    }
 
     @NonNull
     @Override
@@ -86,10 +116,11 @@ public class IvsPlayerViewProvider implements NativeViewProvider {
             player.setVolume(parsed.volume);
         }
 
+        AtomicBoolean playWhenReady = new AtomicBoolean(parsed.autoPlay);
         Player.Listener listener = new Player.Listener() {
             @Override
             public void onStateChanged(@NonNull Player.State state) {
-                if (state == Player.State.READY && parsed.autoPlay) {
+                if (state == Player.State.READY && playWhenReady.get()) {
                     player.play();
                 }
             }
@@ -101,7 +132,10 @@ public class IvsPlayerViewProvider implements NativeViewProvider {
             public void onDurationChanged(long duration) {}
 
             @Override
-            public void onError(@NonNull PlayerException exception) {}
+            public void onError(@NonNull PlayerException exception) {
+                String message = exception.getErrorMessage();
+                errorListener.onSurfaceError(surfaceId, message != null ? message : exception.toString(), exception.getCode());
+            }
 
             @Override
             public void onRebuffering() {}
@@ -117,7 +151,7 @@ public class IvsPlayerViewProvider implements NativeViewProvider {
         };
         player.addListener(listener);
 
-        sessions.put(surfaceId, new SurfacePlayerEntry(playerView, listener));
+        sessions.put(surfaceId, new SurfacePlayerEntry(playerView, listener, playWhenReady));
 
         if (parsed.url != null && !parsed.url.isEmpty()) {
             player.load(Uri.parse(parsed.url));

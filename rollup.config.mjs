@@ -1,3 +1,12 @@
+// The IIFE build runs without a module loader, so `import()` of the external plugin must read its global.
+const nativeSurfaceGlobal = {
+  name: "native-surface-global",
+  renderDynamicImport({ targetModuleId }) {
+    if (targetModuleId !== "@capgo/capacitor-native-surface") return null;
+    return { left: "Promise.resolve(", right: ").then(() => capacitorNativeSurface)" };
+  },
+};
+
 export default {
   input: "dist/esm/index.js",
   output: [
@@ -7,8 +16,8 @@ export default {
       name: "capacitorCapacitorIvsPlayer",
       globals: {
         "@capacitor/core": "capacitorExports",
-        "@capgo/capacitor-native-surface": "capacitorNativeSurface",
       },
+      plugins: [nativeSurfaceGlobal],
       sourcemap: true,
       inlineDynamicImports: true,
     },

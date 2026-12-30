@@ -15,8 +15,15 @@ public class IvsPlayerViewProviderTest {
 
     @Test
     public void viewTypeMatchesIvsPlayer() {
-        IvsPlayerViewProvider provider = new IvsPlayerViewProvider();
+        IvsPlayerViewProvider provider = new IvsPlayerViewProvider((surfaceId, message, code) -> {});
         assertEquals("ivs-player", provider.getViewType());
+    }
+
+    @Test
+    public void playbackCommandsReportUnmountedSurface() {
+        IvsPlayerViewProvider provider = new IvsPlayerViewProvider((surfaceId, message, code) -> {});
+        assertFalse(provider.play("missing"));
+        assertFalse(provider.pause("missing"));
     }
 
     @Test

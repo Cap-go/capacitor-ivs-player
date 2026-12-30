@@ -10,10 +10,19 @@ Pod::Spec.new do |s|
   s.homepage = package['repository']['url']
   s.author = package['author']
   s.source = { :git => package['repository']['url'], :tag => s.version.to_s }
-  s.source_files = 'ios/Sources/**/*.{swift,h,m,c,cc,mm,cpp}'
   s.ios.deployment_target = '16.0'
-  s.dependency 'Capacitor'
-  s.dependency 'CapgoCapacitorNativeSurface'
-  s.dependency 'AmazonIVSPlayer'
   s.swift_version = '5.1'
+  s.default_subspec = 'Core'
+
+  s.subspec 'Core' do |core|
+    core.source_files = 'ios/Sources/**/*.{swift,h,m,c,cc,mm,cpp}'
+    core.dependency 'Capacitor'
+    core.dependency 'AmazonIVSPlayer'
+  end
+
+  # Opt in to IvsPlayerSurface. The app must also install @capgo/capacitor-native-surface.
+  s.subspec 'NativeSurface' do |surface|
+    surface.dependency 'CapgoIvsPlayer/Core'
+    surface.dependency 'CapgoCapacitorNativeSurface'
+  end
 end

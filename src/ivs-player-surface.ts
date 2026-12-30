@@ -1,4 +1,7 @@
-import { NativeViewController, type NativeViewPlacement } from '@capgo/capacitor-native-surface';
+import type { NativeViewController, NativeViewPlacement } from '@capgo/capacitor-native-surface';
+
+import type { IvsPlayerSurfaceError, PluginListenerHandle } from './definitions';
+import { CapacitorIvsPlayer } from './plugin';
 
 /**
  * Options for mounting a scroll-linked native Amazon IVS player via
@@ -42,6 +45,11 @@ export interface IvsPlayerSurfaceOptions {
   placement?: NativeViewPlacement;
   /** Optional custom surface identifier. */
   surfaceId?: string;
+  /**
+   * Called when the native player of this surface fails, for example when the stream URL expired.
+   * To retry, call `unmount()` then `mount()`.
+   */
+  onError?: (error: IvsPlayerSurfaceError) => void;
 }
 
 /**
@@ -54,58 +62,127 @@ export interface IvsPlayerSurfaceOptions {
  */
 export class IvsPlayerSurface {
   public readonly surfaceId: string;
-  private readonly controller: NativeViewController;
+  private readonly element: HTMLElement;
+  private readonly options: IvsPlayerSurfaceOptions;
+  private controller: NativeViewController | null = null;
+  private placement: NativeViewPlacement | null = null;
+  private errorListener: PluginListenerHandle | null = null;
+  private visible = true;
+  /** Runs operations one after another, so `unmount()` or `play()` can be called while mounting. */
+  private queue: Promise<unknown> = Promise.resolve();
 
   constructor(element: HTMLElement, options: IvsPlayerSurfaceOptions) {
-    const providerOptions: Record<string, string> = {
-      url: options.url,
-      autoPlay: (options.autoPlay ?? true) ? 'true' : 'false',
-      muted: (options.muted ?? false) ? 'true' : 'false',
-    };
-
-    if (options.volume !== undefined && Number.isFinite(options.volume)) {
-      const clamped = Math.min(1, Math.max(0, options.volume));
-      providerOptions.volume = String(clamped);
-    }
-    if (options.pip !== undefined) {
-      providerOptions.pip = options.pip ? 'true' : 'false';
-    }
-
-    this.controller = new NativeViewController(element, {
-      surfaceId: options.surfaceId,
-      viewType: 'ivs-player',
-      placement: options.placement ?? 'same-layer',
-      scrollContainer: options.scrollContainer,
-      options: providerOptions,
-    });
-    this.surfaceId = this.controller.surfaceId;
+    this.element = element;
+    this.options = { ...options };
+    this.surfaceId = options.surfaceId ?? `ivs_${Math.random().toString(36).slice(2, 10)}`;
   }
 
   /**
    * Mount the native Amazon IVS player view onto the DOM placeholder.
+   *
+   * When mounting fails the surface is reset, so `mount()` can be called again.
    */
   public async mount(): Promise<NativeViewPlacement> {
-    return this.controller.mount();
+    return this.enqueue(async () => {
+      if (this.placement) return this.placement;
+      try {
+        // Loaded on demand: the module needs the DOM, and this package must stay importable on a server.
+        const { NativeViewController } = await import('@capgo/capacitor-native-surface');
+        const { onError } = this.options;
+        if (onError) {
+          this.errorListener = await CapacitorIvsPlayer.addListener('onSurfaceError', (event) => {
+            if (event.surfaceId === this.surfaceId) onError(event);
+          });
+        }
+        this.controller = new NativeViewController(this.element, {
+          surfaceId: this.surfaceId,
+          viewType: 'ivs-player',
+          placement: this.options.placement ?? 'same-layer',
+          scrollContainer: this.options.scrollContainer,
+          options: this.providerOptions(),
+        });
+        const placement = await this.controller.mount();
+        if (!this.visible) await this.controller.setVisible(false);
+        this.placement = placement;
+        return placement;
+      } catch (error) {
+        await this.reset().catch(() => undefined);
+        throw error;
+      }
+    });
+  }
+
+  /**
+   * Start playback, or resume it after `pause()`. Required when `autoPlay` is `false`.
+   *
+   * Rejects when the surface is not mounted.
+   */
+  public async play(): Promise<void> {
+    await this.enqueue(() => CapacitorIvsPlayer.playSurface({ surfaceId: this.surfaceId }));
+  }
+
+  /**
+   * Pause playback without destroying the player.
+   *
+   * Rejects when the surface is not mounted.
+   */
+  public async pause(): Promise<void> {
+    await this.enqueue(() => CapacitorIvsPlayer.pauseSurface({ surfaceId: this.surfaceId }));
   }
 
   /**
    * Show or hide the native player view without destroying playback state.
    */
   public async setVisible(visible: boolean): Promise<void> {
-    await this.controller.setVisible(visible);
+    this.visible = visible;
+    await this.enqueue(async () => this.controller?.setVisible(visible));
   }
 
   /**
    * Re-synchronize the native player geometry and clipping bounds with the DOM placeholder.
    */
   public async syncGeometry(): Promise<void> {
-    await this.controller.syncGeometry();
+    await this.enqueue(async () => this.controller?.syncGeometry());
   }
 
   /**
    * Unmount and destroy the native IVS player view and detach DOM observers.
    */
   public async unmount(): Promise<void> {
-    await this.controller.unmount();
+    await this.enqueue(() => this.reset());
+  }
+
+  private enqueue<T>(operation: () => Promise<T>): Promise<T> {
+    const result = this.queue.then(operation);
+    this.queue = result.catch(() => undefined);
+    return result;
+  }
+
+  private async reset(): Promise<void> {
+    const { controller, errorListener } = this;
+    this.controller = null;
+    this.placement = null;
+    this.errorListener = null;
+    try {
+      await controller?.unmount();
+    } finally {
+      await errorListener?.remove();
+    }
+  }
+
+  private providerOptions(): Record<string, string> {
+    const { url, autoPlay = true, muted = false, volume, pip } = this.options;
+    const providerOptions: Record<string, string> = {
+      url,
+      autoPlay: autoPlay ? 'true' : 'false',
+      muted: muted ? 'true' : 'false',
+    };
+    if (volume !== undefined && Number.isFinite(volume)) {
+      providerOptions.volume = String(Math.min(1, Math.max(0, volume)));
+    }
+    if (pip !== undefined) {
+      providerOptions.pip = pip ? 'true' : 'false';
+    }
+    return providerOptions;
   }
 }

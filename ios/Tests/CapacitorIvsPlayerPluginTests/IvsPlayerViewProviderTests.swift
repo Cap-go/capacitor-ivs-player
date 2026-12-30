@@ -14,6 +14,13 @@ final class IvsPlayerViewProviderTests: XCTestCase {
         XCTAssertEqual(provider.viewType, "ivs-player")
     }
 
+    @MainActor
+    func testPlaybackCommandsReportUnmountedSurface() {
+        let provider = IvsPlayerViewProvider()
+        XCTAssertFalse(provider.play(surfaceId: "missing"))
+        XCTAssertFalse(provider.pause(surfaceId: "missing"))
+    }
+
     func testParseDefaultOptions() {
         let config = IvsPlayerSurfaceConfig.parse(options: [:])
         XCTAssertNil(config.url)

@@ -17,7 +17,13 @@ buildscript {
 
 apply plugin: 'com.android.library'
 
+// Capacitor only adds plugins the app installs directly. Apps without @capgo/capacitor-native-surface
+// still build: IvsPlayerSurface is then unavailable and the rest of the plugin is unchanged.
+def hasNativeSurface = findProject(':capgo-capacitor-native-surface') != null
+
 android {
+    sourceSets.main.java.srcDir(hasNativeSurface ? 'src/main/surface' : 'src/main/standalone')
+
     namespace = "ee.forgr.ivsplayer"
     compileSdk = rootProject.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 37
     defaultConfig {
@@ -49,7 +55,9 @@ repositories {
 dependencies {
     implementation fileTree(dir: 'libs', include: ['*.jar'])
     implementation project(':capacitor-android')
-    implementation project(':capgo-capacitor-native-surface')
+    if (hasNativeSurface) {
+        implementation project(':capgo-capacitor-native-surface')
+    }
     implementation 'com.amazonaws:ivs-player:1.56.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.2.2'
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

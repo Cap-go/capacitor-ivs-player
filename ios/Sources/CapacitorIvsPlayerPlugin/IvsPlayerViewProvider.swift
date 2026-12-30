@@ -69,25 +69,61 @@ final class IvsPlayerViewProvider: NSObject, NativeViewProvider {
     private final class SurfacePlayerSession: NSObject, IVSPlayer.Delegate {
         let player: IVSPlayer
         let playerView: IVSPlayerView
-        let autoPlay: Bool
+        let onError: (Error) -> Void
+        var playWhenReady: Bool
         var pipController: Any?
 
-        init(player: IVSPlayer, playerView: IVSPlayerView, autoPlay: Bool) {
+        init(
+            player: IVSPlayer,
+            playerView: IVSPlayerView,
+            playWhenReady: Bool,
+            onError: @escaping (Error) -> Void
+        ) {
             self.player = player
             self.playerView = playerView
-            self.autoPlay = autoPlay
+            self.playWhenReady = playWhenReady
+            self.onError = onError
             super.init()
         }
 
         func player(_ player: IVSPlayer, didChangeState state: IVSPlayer.State) {
-            if state == .ready && autoPlay {
+            if state == .ready && playWhenReady {
                 player.play()
             }
+        }
+
+        func player(_ player: IVSPlayer, didFailWithError error: Error) {
+            onError(error)
         }
     }
 
     @MainActor
     private var sessionsBySurfaceId: [String: SurfacePlayerSession] = [:]
+
+    private let onError: (_ surfaceId: String, _ error: Error) -> Void
+
+    init(onError: @escaping (_ surfaceId: String, _ error: Error) -> Void = { _, _ in }) {
+        self.onError = onError
+        super.init()
+    }
+
+    /// Start playback now, or as soon as the stream is ready. Returns false when the surface is not mounted.
+    @MainActor
+    func play(surfaceId: String) -> Bool {
+        guard let session = sessionsBySurfaceId[surfaceId] else { return false }
+        session.playWhenReady = true
+        session.player.play()
+        return true
+    }
+
+    /// Pause playback and cancel a pending autoplay. Returns false when the surface is not mounted.
+    @MainActor
+    func pause(surfaceId: String) -> Bool {
+        guard let session = sessionsBySurfaceId[surfaceId] else { return false }
+        session.playWhenReady = false
+        session.player.pause()
+        return true
+    }
 
     @MainActor
     func createView(surfaceId: String, options: [String: String]) -> UIView {
@@ -111,7 +147,8 @@ final class IvsPlayerViewProvider: NSObject, NativeViewProvider {
         let session = SurfacePlayerSession(
             player: player,
             playerView: playerView,
-            autoPlay: config.autoPlay
+            playWhenReady: config.autoPlay,
+            onError: { [onError] error in onError(surfaceId, error) }
         )
         player.delegate = session
 
