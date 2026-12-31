@@ -699,7 +699,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
-        surfaces.register();
+        surfaces.register(getBridge());
         getDisplaySize();
         setupCastListener();
         mediaRouteButton = new MediaRouteButton(bridge.getActivity());

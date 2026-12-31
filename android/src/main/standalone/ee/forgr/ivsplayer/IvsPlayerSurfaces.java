@@ -1,16 +1,18 @@
 package ee.forgr.ivsplayer;
 
 import androidx.annotation.NonNull;
+import com.getcapacitor.Bridge;
 
 /**
- * No-op variant, compiled when the app does not install {@code @capgo/capacitor-native-surface}.
+ * No-op variant, compiled without Native Surface. Set {@code plugins.CapacitorIvsPlayer.nativeSurface} to true
+ * and run cap sync to add it.
  * Keep the API in sync with the {@code src/main/surface} variant.
  */
 final class IvsPlayerSurfaces {
 
     IvsPlayerSurfaces(@NonNull IvsPlayerSurfaceErrorListener errorListener) {}
 
-    void register() {}
+    void register(Bridge bridge) {}
 
     void detach() {}
 

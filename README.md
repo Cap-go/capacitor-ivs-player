@@ -96,22 +96,30 @@ npm install @capgo/capacitor-ivs-player
 npx cap sync
 ```
 
-## In-feed streams with `@capgo/capacitor-native-surface` (Mode B)
+## In-feed streams with Native Surface (Mode B)
 
-`IvsPlayerSurface` needs `@capgo/capacitor-native-surface` installed **directly in your app**, because Capacitor only registers plugins listed in the app's own `package.json`:
+Turn it on in your Capacitor config, then sync. Nothing else to install or edit: the sync hook adds the native code on iOS and Android.
 
-```bash
-npm install @capgo/capacitor-ivs-player @capgo/capacitor-native-surface
-npx cap sync
+```ts
+import type { CapacitorConfig } from '@capacitor/cli';
+import type { CapacitorIvsPlayerConfig } from '@capgo/capacitor-ivs-player';
+
+const config: CapacitorConfig = {
+  plugins: {
+    CapacitorIvsPlayer: {
+      nativeSurface: true,
+    } satisfies CapacitorIvsPlayerConfig,
+  },
+};
+
+export default config;
 ```
 
-With CocoaPods, also add the opt-in subspec to your app target in `ios/App/Podfile`, then run `npx cap sync ios` again (Swift Package Manager needs nothing more):
-
-```ruby
-pod 'CapgoIvsPlayer/NativeSurface', :path => '../../node_modules/@capgo/capacitor-ivs-player'
+```sh
+bunx cap sync
 ```
 
-Apps that only use the `CapacitorIvsPlayer` API do not need any of this and can upgrade as usual.
+Apps that only use the `CapacitorIvsPlayer` API leave it off and ship no extra code.
 
 `IvsPlayerSurface` mounts a **real native** Amazon IVS `IVSPlayerView` (iOS) / `PlayerView` (Android) synchronized to a DOM placeholder using `@capgo/capacitor-native-surface` **Mode B** (`same-layer` by default). Live IVS streams scroll naturally inside DOM feeds and cards without requiring the `toBack` transparent-WebView hack, while preserving native IVS hardware decoding and Picture-in-Picture.
 
