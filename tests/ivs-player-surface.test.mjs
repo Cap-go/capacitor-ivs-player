@@ -84,7 +84,8 @@ test('retries the native mount after a rejected mount', async () => {
   assert.equal(listeners.size, 0);
   assert.equal(await surface.mount(), 'overlay');
   assert.equal(await surface.mount(), 'overlay');
-  assert.deepEqual(names(), ['mountNativeView', 'unmountNativeView', 'mountNativeView']);
+  // Native Surface 9.1+ skips unmountNativeView after a rejected mount: no native view was created.
+  assert.deepEqual(names(), ['mountNativeView', 'mountNativeView']);
 });
 
 test('plays and pauses its own surface once mounted', async () => {
