@@ -33,6 +33,7 @@ We build, improve and fix our plugins with heavy use of AI, so issues usually ge
 - **Foldable ready**: tested on iPhone Duo. See [Foldables, tablets and split screen](#foldables-tablets-and-split-screen).
 - **Player**: `create()` with a stream URL, then `start()`, `pause()` and `delete()`.
 - **Layout**: `setFrame()` and `setPlayerPosition()` place the native player in front of or behind your web UI.
+- **In-feed native surface (Mode B)**: `IvsPlayerSurface` mounts a scroll-linked native IVS player inside DOM feeds and cards via `@capgo/capacitor-native-surface` (`same-layer` placement), with `play()`, `pause()` and per-surface errors, without the `toBack` transparent-WebView hack.
 - **Picture in picture**: `setPip()` with `startPip`, `stopPip` and `closePip` events.
 - **Quality**: `setAutoQuality()` and quality change events.
 - **Playback events**: state, duration, cues, rebuffering, seek and error listeners.
@@ -95,6 +96,60 @@ npm install @capgo/capacitor-ivs-player
 npx cap sync
 ```
 
+## In-feed streams with `@capgo/capacitor-native-surface` (Mode B)
+
+`IvsPlayerSurface` needs `@capgo/capacitor-native-surface` installed **directly in your app**, because Capacitor only registers plugins listed in the app's own `package.json`:
+
+```bash
+npm install @capgo/capacitor-ivs-player @capgo/capacitor-native-surface
+npx cap sync
+```
+
+With CocoaPods, also add the opt-in subspec to your app target in `ios/App/Podfile`, then run `npx cap sync ios` again (Swift Package Manager needs nothing more):
+
+```ruby
+pod 'CapgoIvsPlayer/NativeSurface', :path => '../../node_modules/@capgo/capacitor-ivs-player'
+```
+
+Apps that only use the `CapacitorIvsPlayer` API do not need any of this and can upgrade as usual.
+
+`IvsPlayerSurface` mounts a **real native** Amazon IVS `IVSPlayerView` (iOS) / `PlayerView` (Android) synchronized to a DOM placeholder using `@capgo/capacitor-native-surface` **Mode B** (`same-layer` by default). Live IVS streams scroll naturally inside DOM feeds and cards without requiring the `toBack` transparent-WebView hack, while preserving native IVS hardware decoding and Picture-in-Picture.
+
+```typescript
+import { IvsPlayerSurface } from '@capgo/capacitor-ivs-player';
+
+const feedScroll = document.querySelector<HTMLElement>('.feed-scroll');
+const slotEl = document.querySelector<HTMLElement>('.ivs-player-slot')!;
+
+const playerSurface = new IvsPlayerSurface(slotEl, {
+  url: 'https://fcc3ddae59ed.us-west-2.playback.live-video.net/api/video/v1/us-west-2.893648527354.channel.DmumNckWFTqz.m3u8',
+  autoPlay: true,
+  muted: false,
+  volume: 1,
+  scrollContainer: feedScroll,
+  // Fatal player errors of this surface only, e.g. an expired stream URL
+  onError: ({ error, code }) => console.error('Stream failed', code, error),
+});
+
+// Mounts a native IVS player inside the scroll container (`same-layer` on iOS, clipped overlay on Android)
+await playerSurface.mount();
+
+// Control playback of this surface (call `play()` yourself when `autoPlay` is false)
+await playerSurface.pause();
+await playerSurface.play();
+
+// Temporarily hide behind a modal without destroying the player
+await playerSurface.setVisible(false);
+await playerSurface.setVisible(true);
+
+// Force geometry sync after manual DOM layout changes
+await playerSurface.syncGeometry();
+
+// Clean up when the feed item unmounts
+await playerSurface.unmount();
+```
+
+After an error, call `unmount()` then `mount()` to retry with a fresh player. If `mount()` itself rejects, just call `mount()` again. On web `mount()` rejects with code `UNAVAILABLE`, so fall back to a web player there. To observe every surface at once, use `CapacitorIvsPlayer.addListener('onSurfaceError', ...)`.
 
 ## API
 
@@ -102,6 +157,8 @@ npx cap sync
 
 * [`create(...)`](#create)
 * [`start()`](#start)
+* [`playSurface(...)`](#playsurface)
+* [`pauseSurface(...)`](#pausesurface)
 * [`cast()`](#cast)
 * [`getCastStatus()`](#getcaststatus)
 * [`pause()`](#pause)
@@ -132,6 +189,7 @@ npx cap sync
 * [`addListener('onCues', ...)`](#addlisteneroncues-)
 * [`addListener('onDuration', ...)`](#addlisteneronduration-)
 * [`addListener('onError', ...)`](#addlisteneronerror-)
+* [`addListener('onSurfaceError', ...)`](#addlisteneronsurfaceerror-)
 * [`addListener('onRebuffering', ...)`](#addlisteneronrebuffering-)
 * [`addListener('onSeekCompleted', ...)`](#addlisteneronseekcompleted-)
 * [`addListener('onVideoSize', ...)`](#addlisteneronvideosize-)
@@ -175,6 +233,42 @@ A fully explicit frame is kept as is: call `setFrame` again when your layout cha
 ```typescript
 start() => Promise<void>
 ```
+
+--------------------
+
+
+### playSurface(...)
+
+```typescript
+playSurface(options: { surfaceId: string; }) => Promise<void>
+```
+
+Start playback of one mounted `IvsPlayerSurface`. Prefer `IvsPlayerSurface.play()`.
+Rejects when no surface is mounted for `surfaceId`.
+
+| Param         | Type                                |
+| ------------- | ----------------------------------- |
+| **`options`** | <code>{ surfaceId: string; }</code> |
+
+**Since:** 9.1.0
+
+--------------------
+
+
+### pauseSurface(...)
+
+```typescript
+pauseSurface(options: { surfaceId: string; }) => Promise<void>
+```
+
+Pause playback of one mounted `IvsPlayerSurface`. Prefer `IvsPlayerSurface.pause()`.
+Rejects when no surface is mounted for `surfaceId`.
+
+| Param         | Type                                |
+| ------------- | ----------------------------------- |
+| **`options`** | <code>{ surfaceId: string; }</code> |
+
+**Since:** 9.1.0
 
 --------------------
 
@@ -603,6 +697,27 @@ Listen for errors
 --------------------
 
 
+### addListener('onSurfaceError', ...)
+
+```typescript
+addListener(eventName: 'onSurfaceError', listenerFunc: (data: IvsPlayerSurfaceError) => void) => Promise<PluginListenerHandle>
+```
+
+Listen for playback errors of every mounted `IvsPlayerSurface`.
+Use the `onError` option of `IvsPlayerSurface` to listen to a single surface.
+
+| Param              | Type                                                                                       |
+| ------------------ | ------------------------------------------------------------------------------------------ |
+| **`eventName`**    | <code>'onSurfaceError'</code>                                                              |
+| **`listenerFunc`** | <code>(data: <a href="#ivsplayersurfaceerror">IvsPlayerSurfaceError</a>) =&gt; void</code> |
+
+**Returns:** <code>Promise&lt;<a href="#pluginlistenerhandle">PluginListenerHandle</a>&gt;</code>
+
+**Since:** 9.1.0
+
+--------------------
+
+
 ### addListener('onRebuffering', ...)
 
 ```typescript
@@ -734,6 +849,17 @@ Remove all listeners for this plugin.
 | Prop         | Type                                      |
 | ------------ | ----------------------------------------- |
 | **`remove`** | <code>() =&gt; Promise&lt;void&gt;</code> |
+
+
+#### IvsPlayerSurfaceError
+
+Fatal playback error raised by one `IvsPlayerSurface`.
+
+| Prop            | Type                | Description                                      |
+| --------------- | ------------------- | ------------------------------------------------ |
+| **`surfaceId`** | <code>string</code> | Identifier of the surface whose playback failed. |
+| **`error`**     | <code>string</code> | Error message from the native Amazon IVS player. |
+| **`code`**      | <code>number</code> | Error code from the native Amazon IVS player.    |
 
 
 ### Type Aliases

@@ -9,6 +9,17 @@ export interface PluginListenerHandle {
 }
 export type CapacitorIvsPlayerState = 'IDLE' | 'BUFFERING' | 'READY' | 'PLAYING' | 'ENDED' | 'UNKNOWN';
 export type CapacitorIvsPlayerBackgroundState = 'PAUSED' | 'PLAYING';
+/**
+ * Fatal playback error raised by one `IvsPlayerSurface`.
+ */
+export interface IvsPlayerSurfaceError {
+  /** Identifier of the surface whose playback failed. */
+  surfaceId: string;
+  /** Error message from the native Amazon IVS player. */
+  error: string;
+  /** Error code from the native Amazon IVS player. */
+  code: number;
+}
 export interface CapacitorIvsPlayerPlugin {
   /**
    * Frame values are CSS pixels (iOS points, Android dp) relative to the web view.
@@ -37,6 +48,20 @@ export interface CapacitorIvsPlayerPlugin {
     height?: number;
   }): Promise<void>;
   start(): Promise<void>;
+  /**
+   * Start playback of one mounted `IvsPlayerSurface`. Prefer `IvsPlayerSurface.play()`.
+   * Rejects when no surface is mounted for `surfaceId`.
+   *
+   * @since 9.1.0
+   */
+  playSurface(options: { surfaceId: string }): Promise<void>;
+  /**
+   * Pause playback of one mounted `IvsPlayerSurface`. Prefer `IvsPlayerSurface.pause()`.
+   * Rejects when no surface is mounted for `surfaceId`.
+   *
+   * @since 9.1.0
+   */
+  pauseSurface(options: { surfaceId: string }): Promise<void>;
   cast(): Promise<void>;
   getCastStatus(): Promise<{ isActive: boolean }>;
   pause(): Promise<void>;
@@ -137,6 +162,16 @@ export interface CapacitorIvsPlayerPlugin {
    * @since 1.0.0
    */
   addListener(eventName: 'onError', listenerFunc: (data: { error: string }) => void): Promise<PluginListenerHandle>;
+  /**
+   * Listen for playback errors of every mounted `IvsPlayerSurface`.
+   * Use the `onError` option of `IvsPlayerSurface` to listen to a single surface.
+   *
+   * @since 9.1.0
+   */
+  addListener(
+    eventName: 'onSurfaceError',
+    listenerFunc: (data: IvsPlayerSurfaceError) => void,
+  ): Promise<PluginListenerHandle>;
   /**
    * Listen for rebuffering
    *

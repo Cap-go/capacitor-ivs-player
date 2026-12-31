@@ -54,6 +54,8 @@ import com.google.android.gms.cast.framework.SessionManagerListener;
 import com.google.android.gms.cast.framework.media.RemoteMediaClient;
 import com.google.android.gms.common.api.ResultCallback;
 import com.google.android.gms.common.images.WebImage;
+import java.lang.ref.WeakReference;
+import java.util.function.Predicate;
 import org.json.JSONArray;
 
 @CapacitorPlugin(name = "CapacitorIvsPlayer")
@@ -63,6 +65,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
 
     private final int mainPiPFrameLayoutId = 257;
     private PlayerView playerView;
+    private final IvsPlayerSurfaces surfaces = new IvsPlayerSurfaces(weakSurfaceErrorListener(this));
     // Material minimum touch target, and the inset between the target and the player edge.
     private static final float BUTTON_TARGET_DP = 48f;
     private static final float BUTTON_INSET_DP = 4f;
@@ -137,6 +140,12 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
                 _setPip(true, false);
             }
         }
+    }
+
+    @Override
+    public void handleOnDestroy() {
+        surfaces.detach();
+        super.handleOnDestroy();
     }
 
     private void togglePip(Boolean pip) {
@@ -690,6 +699,7 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
     @Override
     public void load() {
         super.load();
+        surfaces.register();
         getDisplaySize();
         setupCastListener();
         mediaRouteButton = new MediaRouteButton(bridge.getActivity());
@@ -800,6 +810,50 @@ public class CapacitorIvsPlayerPlugin extends Plugin {
         setPlayPauseButtonState(false);
         playerView.getPlayer().pause();
         call.resolve();
+    }
+
+    @PluginMethod
+    public void playSurface(PluginCall call) {
+        runSurfaceCommand(call, surfaces::play);
+    }
+
+    @PluginMethod
+    public void pauseSurface(PluginCall call) {
+        runSurfaceCommand(call, surfaces::pause);
+    }
+
+    private void runSurfaceCommand(PluginCall call, Predicate<String> command) {
+        String surfaceId = call.getString("surfaceId");
+        if (surfaceId == null || surfaceId.isEmpty()) {
+            call.reject("surfaceId is required");
+            return;
+        }
+        getActivity().runOnUiThread(() -> {
+            if (command.test(surfaceId)) {
+                call.resolve();
+            } else {
+                call.reject("No IVS player surface is mounted for '" + surfaceId + "'");
+            }
+        });
+    }
+
+    // The process-wide surface registry outlives this plugin, so it must not hold the plugin and its Activity.
+    private static IvsPlayerSurfaceErrorListener weakSurfaceErrorListener(CapacitorIvsPlayerPlugin plugin) {
+        WeakReference<CapacitorIvsPlayerPlugin> reference = new WeakReference<>(plugin);
+        return (surfaceId, message, code) -> {
+            CapacitorIvsPlayerPlugin target = reference.get();
+            if (target != null) {
+                target.notifySurfaceError(surfaceId, message, code);
+            }
+        };
+    }
+
+    private void notifySurfaceError(String surfaceId, String message, int code) {
+        JSObject ret = new JSObject();
+        ret.put("surfaceId", surfaceId);
+        ret.put("error", message);
+        ret.put("code", code);
+        notifyListeners("onSurfaceError", ret);
     }
 
     @PluginMethod

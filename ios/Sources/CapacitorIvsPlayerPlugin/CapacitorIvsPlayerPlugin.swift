@@ -5,6 +5,12 @@ import UIKit
 import AVKit
 import MediaPlayer
 
+#if canImport(CapgoNativeSurfaceCore)
+import CapgoNativeSurfaceCore
+#elseif canImport(CapgoCapacitorNativeSurface)
+import CapgoCapacitorNativeSurface
+#endif
+
 func stateToStateName(_ state: IVSPlayer.State) -> String {
     switch state {
     case .idle:
@@ -24,12 +30,14 @@ func stateToStateName(_ state: IVSPlayer.State) -> String {
 
 class CapacitorIVSPlayer: NSObject, IVSPlayer.Delegate {
 
-    var capacitorPlugin: CapacitorIvsPlayerPlugin!
+    // Weak: the plugin owns this delegate, so a strong reference would keep both alive forever.
+    weak var capacitorPlugin: CapacitorIvsPlayerPlugin!
 
     func player(_ player: IVSPlayer, didChangeState state: IVSPlayer.State) {
         //        print("CapacitorIVSPlayer state change \(state)")
         let stateName = stateToStateName(state)
         print("CapacitorIVSPlayer \(stateName)")
+        guard let capacitorPlugin = capacitorPlugin else { return }
         if state == .ready && capacitorPlugin.autoPlay &&
             !capacitorPlugin.isCastActive {
             capacitorPlugin.player.play()
@@ -42,29 +50,29 @@ class CapacitorIVSPlayer: NSObject, IVSPlayer.Delegate {
     }
 
     func player(_ player: IVSPlayer, didOutputCue cue: IVSCue) {
-        capacitorPlugin.notifyListeners("onCue", data: ["cue": cue])
+        capacitorPlugin?.notifyListeners("onCue", data: ["cue": cue])
     }
 
     func player(_ player: IVSPlayer, didChangeDuration duration: CMTime) {
-        capacitorPlugin.notifyListeners("onDuration", data: ["duration": duration.seconds])
+        capacitorPlugin?.notifyListeners("onDuration", data: ["duration": duration.seconds])
     }
 
     func player(_ player: IVSPlayer, didFailWithError error: Error) {
-        capacitorPlugin.notifyListeners("onError", data: ["error": error.localizedDescription])
+        capacitorPlugin?.notifyListeners("onError", data: ["error": error.localizedDescription])
     }
 
     func playerWillRebuffer(_ player: IVSPlayer) {
-        capacitorPlugin.notifyListeners("onRebuffer", data: [:])
+        capacitorPlugin?.notifyListeners("onRebuffer", data: [:])
     }
     func player(_ player: IVSPlayer, didSeekTo time: CMTime) {
-        capacitorPlugin.notifyListeners("onSeek", data: ["position": time.seconds])
+        capacitorPlugin?.notifyListeners("onSeek", data: ["position": time.seconds])
     }
     func player(_ player: IVSPlayer, didChangeVideoSize videoSize: CGSize) {
-        capacitorPlugin.notifyListeners("onVideoSize", data: ["videoSize": videoSize])
+        capacitorPlugin?.notifyListeners("onVideoSize", data: ["videoSize": videoSize])
     }
 
     func player(_ player: IVSPlayer, didChangeQuality quality: IVSQuality?) {
-        capacitorPlugin.notifyListeners("onQuality", data: ["quality": quality?.name ?? ""])
+        capacitorPlugin?.notifyListeners("onQuality", data: ["quality": quality?.name ?? ""])
     }
 
 }
@@ -89,13 +97,15 @@ class TouchThroughView: IVSPlayerView {
  * here: https://capacitorjs.com/docs/plugins/ios
  */
 @objc(CapacitorIvsPlayerPlugin)
-public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDelegate, CAPBridgedPlugin {
+public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDelegate, CAPBridgedPlugin { // swiftlint:disable:this type_body_length
     public let identifier = "CapacitorIvsPlayerPlugin"
     public let jsName = "CapacitorIvsPlayer"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "create", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pause", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "playSurface", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pauseSurface", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getUrl", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "delete", returnType: CAPPluginReturnPromise),
@@ -138,6 +148,9 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
     var isCastActive: Bool = false
     var avPlayer: AVPlayer?
     var backgroundState: String = "PAUSED"
+    #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+    private var ivsPlayerViewProvider: IvsPlayerViewProvider?
+    #endif
 
     override public func load() {
         self.webView?.backgroundColor = UIColor.black
@@ -160,6 +173,27 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         player.delegate = playerDelegate
         self.playerView.player = self.player
         self.preparePictureInPicture()
+
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        let provider = IvsPlayerViewProvider { [weak self] surfaceId, error in
+            self?.notifyListeners("onSurfaceError", data: [
+                "surfaceId": surfaceId,
+                "error": error.localizedDescription,
+                "code": (error as NSError).code
+            ])
+        }
+        self.ivsPlayerViewProvider = provider
+        NativeSurfaceRegistry.shared.registerViewProvider(provider)
+        #endif
+    }
+
+    deinit {
+        #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+        // The shared registry keeps the provider alive, so release its players when the bridge goes away.
+        // Capture the provider, never self, which is already being deallocated.
+        let provider = ivsPlayerViewProvider
+        DispatchQueue.main.async { provider?.destroyAllViews() }
+        #endif
     }
 
     func createAvPlayer(url: URL?) {
@@ -336,7 +370,8 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         let commandCenter = MPRemoteCommandCenter.shared()
 
         commandCenter.playCommand.isEnabled = true
-        commandCenter.playCommand.addTarget { [unowned self] _ in
+        commandCenter.playCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
             if self.player.state != .playing {
                 self.player.play()
                 return .success
@@ -345,7 +380,8 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         }
 
         commandCenter.pauseCommand.isEnabled = true
-        commandCenter.pauseCommand.addTarget { [unowned self] _ in
+        commandCenter.pauseCommand.addTarget { [weak self] _ in
+            guard let self = self else { return .commandFailed }
             if self.player.state == .playing {
                 self.player.pause()
                 return .success
@@ -716,6 +752,34 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
     @objc func getState(_ call: CAPPluginCall) {
         let stateName = stateToStateName(player.state)
         call.resolve(["state": stateName])
+    }
+
+    @objc func playSurface(_ call: CAPPluginCall) {
+        runSurfaceCommand(call, play: true)
+    }
+
+    @objc func pauseSurface(_ call: CAPPluginCall) {
+        runSurfaceCommand(call, play: false)
+    }
+
+    private func runSurfaceCommand(_ call: CAPPluginCall, play: Bool) {
+        guard let surfaceId = call.getString("surfaceId"), !surfaceId.isEmpty else {
+            call.reject("surfaceId is required")
+            return
+        }
+        DispatchQueue.main.async {
+            var handled = false
+            #if canImport(CapgoNativeSurfaceCore) || canImport(CapgoCapacitorNativeSurface)
+            if let provider = self.ivsPlayerViewProvider {
+                handled = play ? provider.play(surfaceId: surfaceId) : provider.pause(surfaceId: surfaceId)
+            }
+            #endif
+            if handled {
+                call.resolve()
+            } else {
+                call.reject("No IVS player surface is mounted for '\(surfaceId)'")
+            }
+        }
     }
 
     @objc func pause(_ call: CAPPluginCall) {
