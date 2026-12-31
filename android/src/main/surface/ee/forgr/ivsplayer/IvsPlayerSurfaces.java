@@ -19,7 +19,11 @@ final class IvsPlayerSurfaces {
 
     void register(Bridge bridge) {
         // Apps turn this on with plugins.CapacitorIvsPlayer.nativeSurface; they never register NativeSurface themselves.
-        CapacitorNativeSurfacePlugin.ensureRegistered(bridge);
+        // Same as CapacitorNativeSurfacePlugin.ensureRegistered (Native Surface 9.1.0+), written out so it also
+        // compiles when an app still links an older 9.0.x Native Surface.
+        if (bridge != null && bridge.getPlugin("NativeSurface") == null) {
+            bridge.registerPlugin(CapacitorNativeSurfacePlugin.class);
+        }
         NativeSurfaceRegistry.registerViewProvider(provider);
     }
 
