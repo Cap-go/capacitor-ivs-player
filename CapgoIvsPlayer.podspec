@@ -23,6 +23,6 @@ Pod::Spec.new do |s|
   # Opt in to IvsPlayerSurface. The app must also install @capgo/capacitor-native-surface.
   s.subspec 'NativeSurface' do |surface|
     surface.dependency 'CapgoIvsPlayer/Core'
-    surface.dependency 'CapgoCapacitorNativeSurface'
+    surface.dependency 'CapgoCapacitorNativeSurface', '>= 9.1.0'
   end
 end
