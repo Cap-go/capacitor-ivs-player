@@ -132,7 +132,7 @@ public class CapacitorIvsPlayerPlugin: CAPPlugin, AVPictureInPictureControllerDe
         CAPPluginMethod(name: "getCastStatus", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "getPluginVersion", returnType: CAPPluginReturnPromise)
     ]
-    private let pluginVersion: String = "9.1.0"
+    private let pluginVersion: String = "9.2.0"
 
     let player = IVSPlayer()
     let playerDelegate = CapacitorIVSPlayer()

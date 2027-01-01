@@ -61,7 +61,7 @@ import org.json.JSONArray;
 @CapacitorPlugin(name = "CapacitorIvsPlayer")
 public class CapacitorIvsPlayerPlugin extends Plugin {
 
-    public final String pluginVersion = "7.0.12";
+    public final String pluginVersion = "9.2.0";
 
     private final int mainPiPFrameLayoutId = 257;
     private PlayerView playerView;
