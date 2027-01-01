@@ -20,7 +20,7 @@ Pod::Spec.new do |s|
     core.dependency 'AmazonIVSPlayer'
   end
 
-  # Opt in to IvsPlayerSurface (with nativeSurface: true). CocoaPods apps add this subspec and the local Native Surface pod to their Podfile (see README).
+  # IvsPlayerSurface support, built on Native Surface.
   s.subspec 'NativeSurface' do |surface|
     surface.dependency 'CapgoIvsPlayer/Core'
     surface.dependency 'CapgoCapacitorNativeSurface', '>= 9.1.0'

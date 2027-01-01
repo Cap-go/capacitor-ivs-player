@@ -119,14 +119,7 @@ export default config;
 bunx cap sync
 ```
 
-With CocoaPods, the sync hook cannot edit your Podfile, so also add these lines to your app target in `ios/App/Podfile`, then run `bunx cap sync ios` again (Swift Package Manager and Android need nothing more):
-
-```ruby
-pod 'CapgoCapacitorNativeSurface', :path => '../../node_modules/@capgo/capacitor-native-surface'
-pod 'CapgoIvsPlayer/NativeSurface', :path => '../../node_modules/@capgo/capacitor-ivs-player'
-```
-
-Upgrading from a setup that installed `@capgo/capacitor-native-surface` in your app: set `nativeSurface: true` before you sync (Swift Package Manager builds leave Native Surface out without it), and remove `@capgo/capacitor-native-surface` from your app's `package.json` or update it to 9.1.0 or later.
+Upgrading from an earlier setup: set `nativeSurface: true` before you sync, and remove `@capgo/capacitor-native-surface` from your app's `package.json`.
 
 Apps that only use the `CapacitorIvsPlayer` API leave it off and ship no extra code.
 
